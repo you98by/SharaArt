@@ -3,16 +3,18 @@
 
   const { SIZE, PAINTINGS, WORDS, FREE_PALETTE, STUDIO_PALETTE } = window.SHARA_DATA;
   const { gradeArtwork, extractDominantColors, buildHeatmapDataUrl } = window.SHARA_GRADER;
-  const { stampBrush } = window.SHARA_BRUSHES;
+  const { stampBrush, beginStroke } = window.SHARA_BRUSHES;
 
-  const SCORE_THROTTLE_MS = 200;
+  const SCORE_THROTTLE_MS = 250;
   const LIVE_FRAME_INTERVAL_MS = 400;
   const GRID_ACTIVE_MS = 4000;
   const GRID_COOLDOWN_MS = 10000;
   const RAW_BG_HEX = '#ece7dc';
   const RAW_BG_NMA_HEX = '#f1eafb';
-  const MAX_SNAPSHOT_LEN = 72000;
-  const MAX_CUSTOM_LEN = 66000;
+  const GRADE_BG_RGB = [236, 231, 220];
+  const MAX_SNAPSHOT_LEN = 92000;
+  const MAX_CUSTOM_LEN = 84000;
+  const MAX_FILE_BYTES = 12 * 1024 * 1024;
 
   const STORAGE_BEST_KEY = 'sharaArt_bestScores_v2';
   const STORAGE_PREFS_KEY = 'sharaArt_prefs_v1';
@@ -197,6 +199,16 @@
       wordGradeGreat: 'SUPER DOODLE',
       wordGradeFun: 'NICE SKETCH',
       wordGradeTiny: 'MINIMALIST!',
+      statusReconnecting: 'Reconnecting...',
+      vsWord: 'vs',
+      finishEarlyBtn: '✓ Finish',
+      searchPaintings: 'Search paintings...',
+      diffAll: 'All (30)',
+      diffEasy: '★',
+      diffMed: '★★',
+      diffHard: '★★★',
+      toastFileTooLarge: 'Image file must be 12 MB or smaller.',
+      noSearchMatches: 'No paintings match your filter.',
     },
     ku: {
       pageTitle: 'شەڕە ئاڕت — ستۆدیۆی وێنەکێشانی خێرا',
@@ -377,14 +389,25 @@
       wordGradeGreat: 'وێنەیەکی ناوازە',
       wordGradeFun: 'کارێکی جوان',
       wordGradeTiny: 'زۆر سادە!',
+      statusReconnecting: 'پەیوەندی دەکرێتەوە...',
+      vsWord: 'بەرامبەر',
+      finishEarlyBtn: '✓ تەواوبووم',
+      searchPaintings: 'گەڕان بۆ تابلۆ...',
+      diffAll: 'هەمووی (٣٠)',
+      diffEasy: '★',
+      diffMed: '★★',
+      diffHard: '★★★',
+      toastFileTooLarge: 'قەبارەی وێنە نابێت لە ١٢ مێگابایت زیاتر بێت.',
+      noSearchMatches: 'هیچ تابلۆیەک نەدۆزرایەوە.',
     },
   };
 
   const RANDOM_NAMES_EN = ['Dara', 'Sara', 'Azad', 'Kardo', 'Zana', 'Lana', 'Peshraw', 'Narin', 'Shilan', 'Aras'];
   const RANDOM_NAMES_KU = ['دارا', 'سارا', 'ئازاد', 'کاردۆ', 'زانا', 'لانا', 'نارین', 'شیلان', 'ئاراس', 'هێلین'];
-  const BRUSH_RADII = [4, 10, 24];
+  const BRUSH_RADII = [5, 13, 30];
   const TINY_RADIUS = 2;
   const CONCRETE_STYLES = ['oil', 'watercolor', 'acrylic', 'chalk'];
+  const RECONNECT_BACKOFF_MS = [1500, 3000, 6000, 10000, 15000];
 
   function hexToRgb(hex) {
     const clean = hex.replace('#', '');
@@ -506,6 +529,7 @@
     nameModal: $('name-modal'),
     welcomeForm: $('welcome-form'),
     welcomeNameInput: $('welcome-name-input'),
+    btnCloseNameModal: $('btn-close-name-modal'),
     btnRandomName: $('btn-random-name'),
     nmaPreviewNote: $('nma-preview-note'),
     wsStatus: $('ws-status'),
@@ -514,6 +538,8 @@
     soloWordPane: $('solo-word-pane'),
     soloCustomPane: $('solo-custom-pane'),
     soloWordCats: $('solo-word-cats'),
+    soloGallerySearch: $('solo-gallery-search'),
+    soloDiffFilter: $('solo-diff-filter'),
     soloGallery: $('solo-gallery'),
     soloCustomPreview: $('solo-custom-preview'),
     soloCustomEmpty: $('solo-custom-empty'),
@@ -575,6 +601,7 @@
     wordPromptSub: $('word-prompt-sub'),
     timerHud: document.querySelector('#view-game .timer-hud'),
     timerDisplay: $('timer-display'),
+    btnFinishEarly: $('btn-finish-early'),
     btnQuitGame: $('btn-quit-game'),
     liveStandings: $('live-standings'),
     livePeekStrip: $('live-peek-strip'),
@@ -713,6 +740,8 @@
       tinyBrush: false,
       pointillism: false,
     },
+    soloSearchQuery: '',
+    soloDifficultyFilter: 'all',
     soloCustomImage: null, // { dataUrl, label, imageData, dominantColors }
     roomCustomImage: null, // { dataUrl, label }
     activePainting: null,
@@ -723,6 +752,7 @@
     activeLiveReveal: false,
     activePalette: [],
     activeRgbPalette: [],
+    studioSwatchesList: [],
     activeDuration: 60,
     activeTinyBrush: false,
     activePointillism: false,
@@ -734,6 +764,10 @@
     brushOpacity: 0.95,
     eyedropperActive: false,
     strokeSeed: 1,
+    strokePhase: 0,
+    strokeMask: null,
+    hasPaintedStroke: false,
+    roundSeq: 0,
     playerImageData: null,
     dirty: false,
     dirtySinceLive: false,
@@ -766,6 +800,10 @@
     // Multiplayer
     ws: null,
     wsConnected: false,
+    wsReconnecting: false,
+    reconnectAttempts: 0,
+    reconnectTimer: null,
+    manualClose: false,
     pendingAction: null,
     roomCode: null,
     playerId: null,
@@ -853,11 +891,14 @@
   function openNameModal() {
     dom.welcomeNameInput.value = state.playerName || '';
     dom.nmaPreviewNote.classList.toggle('hidden', !isNmaName(state.playerName));
+    dom.btnCloseNameModal.classList.toggle('hidden', !state.playerName);
     dom.nameModal.classList.remove('hidden');
     setTimeout(() => dom.welcomeNameInput.focus(), 40);
   }
 
-  function closeNameModal() { dom.nameModal.classList.add('hidden'); }
+  function closeNameModal() {
+    dom.nameModal.classList.add('hidden');
+  }
 
   function syncSoundButtons() {
     const full = SoundFX.muted ? t('sfxOff') : t('sfxOn');
@@ -876,8 +917,18 @@
   }
 
   function updateWsBadge() {
-    dom.wsStatus.textContent = state.wsConnected ? t('statusOnline') : t('statusOffline');
-    dom.wsStatus.classList.toggle('online', state.wsConnected);
+    if (state.wsConnected) {
+      dom.wsStatus.textContent = t('statusOnline');
+      dom.wsStatus.classList.add('online');
+      dom.wsStatus.classList.remove('reconnecting');
+    } else if (state.wsReconnecting) {
+      dom.wsStatus.textContent = t('statusReconnecting');
+      dom.wsStatus.classList.remove('online');
+      dom.wsStatus.classList.add('reconnecting');
+    } else {
+      dom.wsStatus.textContent = t('statusOffline');
+      dom.wsStatus.classList.remove('online', 'reconnecting');
+    }
   }
 
   function formatTime(sec) {
@@ -936,7 +987,7 @@
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         offCtx.clearRect(0, 0, SIZE, SIZE);
-        // Smart cover-crop square into 160x160
+        // Smart cover-crop square into SIZE x SIZE
         const side = Math.min(img.width, img.height);
         const sx = (img.width - side) * 0.5;
         const sy = (img.height - side) * 0.5;
@@ -957,9 +1008,9 @@
 
   function compressImageDataToDataUrl(imageData) {
     offCtx.putImageData(imageData, 0, 0);
-    let url = offCanvas.toDataURL('image/jpeg', 0.82);
-    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/webp', 0.72);
-    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/jpeg', 0.58);
+    let url = offCanvas.toDataURL('image/jpeg', 0.84);
+    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/webp', 0.74);
+    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/jpeg', 0.62);
     return url;
   }
 
@@ -985,6 +1036,10 @@
 
   function handleCustomFileInput(file, target) {
     if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      showToast(t('toastFileTooLarge'), true);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => setCustomFromImageSource(reader.result, file.name.replace(/\.[^.]+$/, ''), target);
     reader.onerror = () => showToast(t('toastImgErr'), true);
@@ -1081,13 +1136,42 @@
 
   function renderSoloGallery() {
     dom.soloGallery.innerHTML = '';
-    for (const p of PAINTINGS) {
+    const q = (state.soloSearchQuery || '').trim().toLowerCase();
+    const diff = state.soloDifficultyFilter || 'all';
+
+    const filtered = PAINTINGS.filter((p) => {
+      if (diff !== 'all' && String(p.difficulty) !== String(diff)) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.titleKu.toLowerCase().includes(q) ||
+        p.artist.toLowerCase().includes(q) ||
+        p.artistKu.toLowerCase().includes(q)
+      );
+    });
+
+    if (dom.soloDiffFilter) {
+      dom.soloDiffFilter.querySelectorAll('.pill').forEach((b) => {
+        b.classList.toggle('active', b.dataset.diff === String(diff));
+      });
+    }
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'gallery-empty-state';
+      empty.textContent = t('noSearchMatches');
+      dom.soloGallery.appendChild(empty);
+      return;
+    }
+
+    for (const p of filtered) {
       const btn = document.createElement('button');
       btn.type = 'button';
       const selected = state.soloConfig.paintingId === p.id;
       btn.className = 'painting-card' + (selected ? ' selected' : '');
       const best = bestScores[`p${p.id}`];
       const bestText = typeof best === 'number' ? `${best.toFixed(1)}` : t('noRecord');
+      const stars = '★'.repeat(Math.max(1, Math.min(3, p.difficulty || 1)));
 
       btn.innerHTML = `
         <div class="thumb-wrap"><img class="pixel-img" loading="lazy" src="${p.src}" alt="${paintingTitle(p)}"></div>
@@ -1095,8 +1179,9 @@
           <span class="card-title" title="${paintingTitle(p)}">${paintingTitle(p)}</span>
           <div class="card-footer-row">
             <span class="card-best${typeof best === 'number' ? ' has-score' : ''}">${bestText}</span>
-            ${renderPaletteDotsHtml(p.palette)}
+            <span class="card-diff" aria-label="Difficulty ${p.difficulty}">${stars}</span>
           </div>
+          ${renderPaletteDotsHtml(p.palette)}
         </div>
       `;
       btn.addEventListener('click', () => {
@@ -1165,8 +1250,9 @@
     dom.lobbySetupBadge.textContent = state.isHost ? t('hostControls') : t('guestControls');
 
     dom.lobbyFormatPills.querySelectorAll('.pill').forEach((b) => {
-      b.classList.toggle('active', (b.dataset.duel === 'true') === Boolean(state.roomSettings.duelMode));
-      b.disabled = !state.isHost;
+      const isDuelPill = b.dataset.duel === 'true';
+      b.classList.toggle('active', isDuelPill === Boolean(state.roomSettings.duelMode));
+      b.disabled = !state.isHost || (isDuelPill && state.roomPlayers.length > 2);
     });
     dom.lobbyRevealPills.querySelectorAll('.pill').forEach((b) => {
       b.classList.toggle('active', (b.dataset.reveal === 'true') === Boolean(state.roomSettings.liveReveal));
@@ -1237,7 +1323,9 @@
       img.alt = p.name;
       if (info && info.frame) img.src = info.frame;
       const txt = document.createElement('span');
-      txt.textContent = `${p.name} (${Number((info && info.score) || 0).toFixed(0)})`;
+      txt.textContent = state.gameMode === 'word'
+        ? p.name
+        : `${p.name} (${Number((info && info.score) || 0).toFixed(0)})`;
       card.appendChild(img);
       card.appendChild(txt);
       dom.livePeekStrip.appendChild(card);
@@ -1251,6 +1339,7 @@
     targetGridCtx.clearRect(0, 0, SIZE, SIZE);
     paintGridCtx.clearRect(0, 0, SIZE, SIZE);
     state.gridVisible = false;
+    if (dom.btnGridCustom) dom.btnGridCustom.classList.remove('grid-active');
   }
 
   function drawGridOverlay(ctx, isTarget) {
@@ -1258,16 +1347,19 @@
     ctx.strokeStyle = isTarget ? 'rgba(255,255,255,0.24)' : 'rgba(36,29,23,0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let i = 20; i < SIZE; i += 20) {
-      ctx.moveTo(i + 0.5, 0); ctx.lineTo(i + 0.5, SIZE);
-      ctx.moveTo(0, i + 0.5); ctx.lineTo(SIZE, i + 0.5);
+    const step = SIZE / 8;
+    for (let i = step; i < SIZE; i += step) {
+      const pos = Math.round(i) + 0.5;
+      ctx.moveTo(pos, 0); ctx.lineTo(pos, SIZE);
+      ctx.moveTo(0, pos); ctx.lineTo(SIZE, pos);
     }
     ctx.stroke();
     ctx.strokeStyle = isTarget ? 'rgba(255,255,255,0.58)' : 'rgba(36,29,23,0.45)';
     ctx.beginPath();
-    for (const pos of [53, 80, 107]) {
-      ctx.moveTo(pos + 0.5, 0); ctx.lineTo(pos + 0.5, SIZE);
-      ctx.moveTo(0, pos + 0.5); ctx.lineTo(SIZE, pos + 0.5);
+    for (const rawPos of [SIZE / 3, SIZE / 2, (SIZE * 2) / 3]) {
+      const pos = Math.round(rawPos) + 0.5;
+      ctx.moveTo(pos, 0); ctx.lineTo(pos, SIZE);
+      ctx.moveTo(0, pos); ctx.lineTo(SIZE, pos);
     }
     ctx.stroke();
   }
@@ -1275,12 +1367,12 @@
   function activateGridAssist() {
     if (state.phase !== 'playing') return;
     if (state.gameMode === 'custom') {
-      // In Custom Studio allow free toggle without strict cooldown!
       if (state.gridVisible) clearGrids();
       else {
         state.gridVisible = true;
         drawGridOverlay(targetGridCtx, true);
         drawGridOverlay(paintGridCtx, false);
+        if (dom.btnGridCustom) dom.btnGridCustom.classList.add('grid-active');
         SoundFX.gridChime();
       }
       return;
@@ -1351,22 +1443,28 @@
 
   function renderStudioSwatches(extracted) {
     dom.studioSwatches.innerHTML = '';
-    const combined = [...extracted.slice(0, 8), ...STUDIO_PALETTE.slice(0, 12)];
-    combined.slice(0, 20).forEach((hex) => {
+    const combined = [...extracted.slice(0, 8), ...STUDIO_PALETTE.slice(0, 12)].slice(0, 20);
+    state.studioSwatchesList = combined;
+    combined.forEach((hex, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'swatch-btn';
+      btn.dataset.hex = hex.toLowerCase();
+      btn.className = 'swatch-btn' + (state.customColorHex.toLowerCase() === hex.toLowerCase() ? ' active' : '');
       btn.style.backgroundColor = hex;
-      btn.title = hex;
+      btn.title = idx < 8 ? `[${idx + 1}] ${hex}` : hex;
       btn.addEventListener('click', () => setCustomColor(hex));
       dom.studioSwatches.appendChild(btn);
     });
   }
 
   function setCustomColor(hex) {
-    state.customColorHex = hex;
-    state.customColorRgb = hexToRgb(hex);
-    dom.customColorPicker.value = hex;
+    const cleanHex = hex.toLowerCase();
+    state.customColorHex = cleanHex;
+    state.customColorRgb = hexToRgb(cleanHex);
+    dom.customColorPicker.value = cleanHex;
+    dom.studioSwatches.querySelectorAll('.swatch-btn').forEach((el) => {
+      el.classList.toggle('active', el.dataset.hex === cleanHex);
+    });
     SoundFX.colorClick(1);
     drawCursor();
   }
@@ -1397,9 +1495,7 @@
       const sizeBtns = Array.from(dom.studioSizeBtns.querySelectorAll('.size-btn'));
       const cur = sizeBtns.findIndex((b) => Number(b.dataset.radius) === state.customRadius);
       const next = Math.max(0, Math.min(sizeBtns.length - 1, idx));
-      if (next !== cur) {
-        sizeBtns[next].click();
-      }
+      if (next !== cur && sizeBtns[next]) sizeBtns[next].click();
       return;
     }
     if (state.activeTinyBrush) { SoundFX.blocked(); showToast(t('toastTinyLock')); return; }
@@ -1409,6 +1505,16 @@
       SoundFX.brushClick(clamped);
       syncBrushUI();
     }
+  }
+
+  function stepBrush(delta) {
+    if (state.gameMode === 'custom') {
+      const sizeBtns = Array.from(dom.studioSizeBtns.querySelectorAll('.size-btn'));
+      const cur = Math.max(0, sizeBtns.findIndex((b) => Number(b.dataset.radius) === state.customRadius));
+      selectBrush(cur + delta);
+      return;
+    }
+    selectBrush(state.brushIndex + delta);
   }
 
   function getActiveRadius() {
@@ -1472,7 +1578,7 @@
     const px = canvasEl === dom.targetCanvas
       ? targetCtx.getImageData(x, y, 1, 1).data
       : paintCtx.getImageData(x, y, 1, 1).data;
-    const bg = currentBgRgb();
+    const bg = GRADE_BG_RGB;
     const a = px[3] / 255;
     const r = Math.round(px[0] * a + bg[0] * (1 - a));
     const g = Math.round(px[1] * a + bg[1] * (1 - a));
@@ -1483,7 +1589,7 @@
   }
 
   // =========================================================================
-  // Painting Engine (uses SHARA_BRUSHES)
+  // Painting Engine (uses SHARA_BRUSHES v4)
   // =========================================================================
   function stampAt(cx, cy, dx = 1, dy = 0) {
     if (!state.playerImageData) return;
@@ -1500,7 +1606,13 @@
       opacity: state.gameMode === 'custom' ? state.brushOpacity : 1,
       style: state.gameMode === 'custom' ? state.activeBrushStyle : 'pixel',
       seed: state.strokeSeed,
+      strokePhase: state.strokePhase,
+      strokeMask: state.strokeMask,
     });
+    if (!state.hasPaintedStroke) {
+      state.hasPaintedStroke = true;
+      if (dom.btnFinishEarly && state.mode === 'solo') dom.btnFinishEarly.disabled = false;
+    }
     state.dirty = true;
     state.dirtySinceLive = true;
   }
@@ -1509,7 +1621,8 @@
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
-    const step = Math.max(1, getActiveRadius() * 0.42);
+    const activeStyle = state.gameMode === 'custom' ? state.activeBrushStyle : 'pixel';
+    const step = Math.max(1, getActiveRadius() * (activeStyle === 'watercolor' ? 0.5 : 0.4));
     const steps = Math.max(1, Math.ceil(dist / step));
     for (let s = 0; s <= steps; s++) {
       const ratio = s / steps;
@@ -1539,6 +1652,8 @@
     state.drawing = true;
     state.lastPt = pt;
     state.hoverPt = pt;
+    state.strokePhase = Math.random() * 6.28318;
+    state.strokeMask = beginStroke(SIZE);
     stampAt(pt.x, pt.y, 1, 0);
     drawCursor();
   }
@@ -1558,6 +1673,10 @@
     if (!state.drawing) return;
     state.drawing = false;
     state.lastPt = null;
+    if (e.pointerType === 'touch') {
+      state.hoverPt = null;
+      drawCursor();
+    }
     try { if (dom.paintCanvas.hasPointerCapture(e.pointerId)) dom.paintCanvas.releasePointerCapture(e.pointerId); } catch {}
     if (state.phase === 'playing') {
       if (state.dirty) {
@@ -1569,7 +1688,7 @@
   }
 
   // =========================================================================
-  // Scoring (SHARA_GRADER 4-Metric Perceptual Engine)
+  // Scoring (SHARA_GRADER v4 4-Metric Perceptual Engine)
   // =========================================================================
   function renderScoreHud(score) {
     if (score === state.lastRenderedScore) return;
@@ -1581,12 +1700,12 @@
     dom.accuracyGrade.textContent = score === 0 ? '--' : g.label;
   }
 
-  function computeAndUpdateScore(force = false, fastOnly = true) {
+  function computeAndUpdateScore(force = false, fastOnly = false) {
     if (!state.activeTargetImageData || !state.playerImageData) return;
     const now = performance.now();
     if (!force && now - state.lastScoreCalcAt < SCORE_THROTTLE_MS) return;
     state.lastScoreCalcAt = now;
-    const res = gradeArtwork(state.playerImageData, state.activeTargetImageData, currentBgRgb(), fastOnly);
+    const res = gradeArtwork(state.playerImageData, state.activeTargetImageData, GRADE_BG_RGB, fastOnly);
     state.currentGrade = res;
     renderScoreHud(res.score);
   }
@@ -1611,8 +1730,9 @@
     }
     if (!painted) return { score: 0, colorsUsed: 0, coveragePct: 0 };
     const cov = painted / (SIZE * SIZE);
+    const edgeTarget = Math.round(SIZE * SIZE * 0.055);
     return {
-      score: Math.round(Math.min(100, Math.min(1, cov / 0.28) * 40 + Math.min(1, colorSet.size / 5) * 35 + Math.min(1, edges / 1400) * 25)),
+      score: Math.round(Math.min(100, Math.min(1, cov / 0.28) * 40 + Math.min(1, colorSet.size / 5) * 35 + Math.min(1, edges / edgeTarget) * 25)),
       colorsUsed: colorSet.size,
       coveragePct: Math.round(cov * 100),
     };
@@ -1657,7 +1777,7 @@
     if (state.dirty && state.playerImageData) {
       paintCtx.putImageData(state.playerImageData, 0, 0);
       state.dirty = false;
-      if (state.gameMode !== 'word') computeAndUpdateScore(false, true);
+      if (state.gameMode !== 'word') computeAndUpdateScore(false, false);
     }
     state.rafId = requestAnimationFrame(renderLoop);
   }
@@ -1668,6 +1788,8 @@
     exportCtx.drawImage(dom.paintCanvas, 0, 0);
     let url = exportCanvas.toDataURL('image/png');
     if (url.length > MAX_SNAPSHOT_LEN) url = exportCanvas.toDataURL('image/webp', 0.84);
+    if (url.length > MAX_SNAPSHOT_LEN) url = exportCanvas.toDataURL('image/webp', 0.68);
+    if (url.length > MAX_SNAPSHOT_LEN) url = exportCanvas.toDataURL('image/jpeg', 0.78);
     return url;
   }
 
@@ -1687,11 +1809,16 @@
     dom.studioStage.classList.toggle('triple-easel', !isWord && isDuelLive);
     dom.referenceEasel.classList.toggle('hidden', isWord);
     dom.opponentEasel.classList.toggle('hidden', !isDuelLive);
+    dom.opponentScore.classList.toggle('hidden', isWord);
     dom.livePeekStrip.classList.toggle('hidden', !(state.mode === 'multi' && state.activeLiveReveal && state.roomPlayers.length > 2));
     dom.accuracyHud.classList.toggle('hidden', isWord);
     dom.wordPromptBanner.classList.toggle('hidden', !isWord);
     dom.toolDock.classList.toggle('hidden', isCustom);
     dom.customToolDock.classList.toggle('hidden', !isCustom);
+    if (dom.btnFinishEarly) {
+      dom.btnFinishEarly.classList.toggle('hidden', state.mode !== 'solo');
+      dom.btnFinishEarly.disabled = !state.hasPaintedStroke;
+    }
 
     if (isDuelLive) {
       const opp = state.roomPlayers.find((p) => p.id !== state.playerId);
@@ -1741,9 +1868,12 @@
   }
 
   async function startRound(cfg) {
+    const mySeq = ++state.roundSeq;
     stopRoundTimers();
     clearGrids();
     state.opponentFrames.clear();
+    state.hasPaintedStroke = false;
+    if (dom.btnFinishEarly) dom.btnFinishEarly.disabled = true;
     dom.opponentImg.removeAttribute('src');
     dom.opponentWaiting.classList.remove('hidden');
     dom.opponentScore.textContent = '0.0';
@@ -1787,12 +1917,19 @@
         return;
       }
       state.activeCustomImage = customObj;
-      const imgData = customObj.imageData || await loadImageDataFromSrc(customObj.dataUrl);
-      state.activeTargetImageData = imgData;
-      targetCtx.putImageData(imgData, 0, 0);
-      const extracted = customObj.dominantColors || extractDominantColors(imgData, 8);
-      renderStudioSwatches(extracted);
-      setCustomColor(extracted[0] || '#241d17');
+      try {
+        const imgData = customObj.imageData || await loadImageDataFromSrc(customObj.dataUrl);
+        if (mySeq !== state.roundSeq) return;
+        state.activeTargetImageData = imgData;
+        targetCtx.putImageData(imgData, 0, 0);
+        const extracted = customObj.dominantColors || extractDominantColors(imgData, 8);
+        renderStudioSwatches(extracted);
+        setCustomColor(extracted[0] || '#241d17');
+      } catch {
+        if (mySeq !== state.roundSeq) return;
+        showToast(t('toastImgErr'), true);
+        return;
+      }
       state.lastSoloRefDataUrl = customObj.dataUrl;
     } else {
       const p = PAINTINGS[cfg.paintingId] || PAINTINGS[0];
@@ -1803,14 +1940,18 @@
       state.activeRgbPalette = p.palette.map(hexToRgb);
       try {
         const imgData = await ensurePaintingImageData(p);
+        if (mySeq !== state.roundSeq) return;
         state.activeTargetImageData = imgData;
         targetCtx.putImageData(imgData, 0, 0);
       } catch {
+        if (mySeq !== state.roundSeq) return;
         showToast(t('toastImgErr'), true);
         return;
       }
       state.lastSoloRefDataUrl = p.src;
     }
+
+    if (mySeq !== state.roundSeq) return;
 
     state.playerImageData = paintCtx.createImageData(SIZE, SIZE);
     paintCtx.putImageData(state.playerImageData, 0, 0);
@@ -1921,7 +2062,7 @@
     if (state.dirty) { paintCtx.putImageData(state.playerImageData, 0, 0); state.dirty = false; }
     computeAndUpdateScore(true, false);
     state.lastExportDataUrl = composeSnapshot();
-    state.lastHeatmapDataUrl = buildHeatmapDataUrl(state.playerImageData, state.activeTargetImageData, currentBgRgb());
+    state.lastHeatmapDataUrl = buildHeatmapDataUrl(state.playerImageData, state.activeTargetImageData, GRADE_BG_RGB);
     state.showingHeatmap = false;
 
     state.phase = 'idle';
@@ -2129,19 +2270,37 @@
     dom.multiOrigCard.classList.toggle('hidden', isWord);
     dom.multiResultsLayout.classList.toggle('no-orig', isWord);
 
-    // Winner Crown Banner
+    // Winner Crown Banner (RTL-safe isolated LTR scores)
     if (ranks.length >= 2) {
       dom.winnerBanner.classList.remove('hidden');
       const r0 = ranks[0];
       const r1 = ranks[1];
       if (isWord) {
-        dom.winnerBanner.textContent = r0.points === r1.points
-          ? t('tieBanner')
-          : `🏆 ${r0.name} ${t('winsBy')} — ${r0.points} vs ${r1.points} ${t('ptsUnit')}!`;
+        if (r0.points === r1.points) {
+          dom.winnerBanner.textContent = t('tieBanner');
+        } else {
+          dom.winnerBanner.textContent = '';
+          const lead = document.createElement('span');
+          lead.textContent = `🏆 ${r0.name} ${t('winsBy')} — `;
+          const nums = document.createElement('span');
+          nums.className = 'keys-ltr';
+          nums.textContent = `${r0.points} ${t('vsWord')} ${r1.points} ${t('ptsUnit')}`;
+          dom.winnerBanner.appendChild(lead);
+          dom.winnerBanner.appendChild(nums);
+        }
       } else {
-        dom.winnerBanner.textContent = r0.score === r1.score
-          ? t('tieBanner')
-          : `🏆 ${r0.name} ${t('winsBy')} — ${Number(r0.score).toFixed(1)} vs ${Number(r1.score).toFixed(1)} (+${Number(msg.winnerMargin || 0).toFixed(1)})!`;
+        if (r0.score === r1.score) {
+          dom.winnerBanner.textContent = t('tieBanner');
+        } else {
+          dom.winnerBanner.textContent = '';
+          const lead = document.createElement('span');
+          lead.textContent = `🏆 ${r0.name} ${t('winsBy')} — `;
+          const nums = document.createElement('span');
+          nums.className = 'keys-ltr';
+          nums.textContent = `${Number(r0.score).toFixed(1)} ${t('vsWord')} ${Number(r1.score).toFixed(1)} (+${Number(msg.winnerMargin || 0).toFixed(1)})`;
+          dom.winnerBanner.appendChild(lead);
+          dom.winnerBanner.appendChild(nums);
+        }
       }
     } else {
       dom.winnerBanner.classList.add('hidden');
@@ -2252,6 +2411,10 @@
   // Keyboard Shortcuts
   // =========================================================================
   function onKeyDown(e) {
+    if (e.key === 'Escape' && !dom.nameModal.classList.contains('hidden') && state.playerName) {
+      closeNameModal();
+      return;
+    }
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (state.phase !== 'playing' && state.phase !== 'countdown') return;
@@ -2269,21 +2432,30 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const key = e.key.toLowerCase();
-    if (state.gameMode !== 'custom') {
+    if (state.gameMode === 'custom') {
+      if (key >= '1' && key <= '8') {
+        const idx = parseInt(key, 10) - 1;
+        if (state.studioSwatchesList[idx]) setCustomColor(state.studioSwatchesList[idx]);
+        return;
+      }
+      if (key === 'q') { selectBrush(0); return; }
+      if (key === 'w') { selectBrush(2); return; }
+      if (key === 'e') { selectBrush(4); return; }
+    } else {
       if (key >= '1' && key <= '9') { selectColor(parseInt(key, 10) - 1); return; }
       if (key === '0') { selectColor(9); return; }
+      if (key === 'q') { selectBrush(0); return; }
+      if (key === 'w') { selectBrush(1); return; }
+      if (key === 'e') { selectBrush(2); return; }
     }
-    if (key === 'q') selectBrush(0);
-    else if (key === 'w') selectBrush(1);
-    else if (key === 'e') selectBrush(2);
-    else if (key === '[') selectBrush(state.brushIndex - 1);
-    else if (key === ']') selectBrush(state.brushIndex + 1);
+    if (key === '[') stepBrush(-1);
+    else if (key === ']') stepBrush(1);
     else if (key === 'g') activateGridAssist();
     else if (key === 'i' && state.gameMode === 'custom') toggleEyedropper();
   }
 
   // =========================================================================
-  // WebSocket Client
+  // WebSocket Client with Exponential Backoff Reconnect
   // =========================================================================
   function buildWsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -2291,16 +2463,40 @@
     return `${proto}//${location.host}${basePath}ws`;
   }
 
+  function clearReconnectTimer() {
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+  }
+
+  function scheduleReconnect() {
+    if (state.manualClose || document.hidden || state.wsConnected) return;
+    if (state.reconnectTimer) return;
+    const delay = RECONNECT_BACKOFF_MS[Math.min(state.reconnectAttempts, RECONNECT_BACKOFF_MS.length - 1)];
+    state.reconnectAttempts++;
+    state.wsReconnecting = true;
+    updateWsBadge();
+    state.reconnectTimer = setTimeout(() => {
+      state.reconnectTimer = null;
+      if (!document.hidden && !state.wsConnected) connectWs();
+    }, delay);
+  }
+
   function connectWs(onReady) {
     if (state.ws && state.ws.readyState === WebSocket.OPEN) { if (onReady) onReady(); return; }
     if (state.ws && state.ws.readyState === WebSocket.CONNECTING) { if (onReady) state.pendingAction = onReady; return; }
     if (onReady) state.pendingAction = onReady;
+    clearReconnectTimer();
 
     try {
       const ws = new WebSocket(buildWsUrl());
       state.ws = ws;
       ws.addEventListener('open', () => {
         state.wsConnected = true;
+        state.wsReconnecting = false;
+        state.reconnectAttempts = 0;
+        clearReconnectTimer();
         updateWsBadge();
         if (state.pendingAction) { const fn = state.pendingAction; state.pendingAction = null; fn(); }
       });
@@ -2312,21 +2508,23 @@
       ws.addEventListener('close', () => {
         state.wsConnected = false;
         state.ws = null;
-        updateWsBadge();
         if (state.roomCode) {
           showToast(t('toastDisconnected'), true);
           resetMultiplayerState();
           if (state.mode === 'multi') { stopRoundTimers(); clearGrids(); state.phase = 'idle'; showView('home'); }
         }
+        updateWsBadge();
+        scheduleReconnect();
       });
       ws.addEventListener('error', () => {
         state.wsConnected = false;
-        updateWsBadge();
         if (state.pendingAction) { state.pendingAction = null; showToast(t('toastOffline'), true); }
+        updateWsBadge();
       });
     } catch {
       state.wsConnected = false;
       updateWsBadge();
+      scheduleReconnect();
     }
   }
 
@@ -2361,6 +2559,8 @@
         if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
         if (msg.state === 'lobby') {
           if (state.phase === 'idle') showView('lobby');
+          renderLobby();
+        } else if (state.currentView === 'lobby') {
           renderLobby();
         } else if (msg.state === 'results' && state.currentView === 'results') {
           dom.btnMultiLobby.classList.toggle('hidden', !state.isHost);
@@ -2409,6 +2609,7 @@
           dom.opponentImg.src = msg.frame;
           dom.opponentWaiting.classList.add('hidden');
           dom.opponentName.textContent = msg.name;
+          dom.opponentScore.classList.toggle('hidden', state.gameMode === 'word');
           dom.opponentScore.textContent = `${Number(msg.score || 0).toFixed(1)}`;
         } else {
           renderMultiPeekStrip();
@@ -2489,8 +2690,27 @@
       if (!wasNma && !isNmaName(val)) showToast(t('toastNameUpdated'));
       closeNameModal();
     });
+    dom.btnCloseNameModal.addEventListener('click', () => {
+      if (state.playerName) closeNameModal();
+    });
+    dom.nameModal.addEventListener('click', (e) => {
+      if (e.target === dom.nameModal && state.playerName) closeNameModal();
+    });
 
     // Solo Setup
+    if (dom.soloGallerySearch) {
+      dom.soloGallerySearch.addEventListener('input', () => {
+        state.soloSearchQuery = dom.soloGallerySearch.value;
+        renderSoloGallery();
+      });
+    }
+    if (dom.soloDiffFilter) {
+      dom.soloDiffFilter.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
+        state.soloDifficultyFilter = b.dataset.diff || 'all';
+        SoundFX.colorClick(1);
+        renderSoloGallery();
+      }));
+    }
     dom.soloModeTabs.querySelectorAll('.mode-tab').forEach((b) => b.addEventListener('click', () => {
       state.soloConfig.gameMode = b.dataset.mode;
       SoundFX.colorClick(2);
@@ -2506,8 +2726,14 @@
       SoundFX.colorClick(3);
       syncSoloModeUI();
     }));
-    dom.soloCustomFile.addEventListener('change', (e) => handleCustomFileInput(e.target.files[0], 'solo'));
+    dom.soloCustomFile.addEventListener('change', (e) => {
+      handleCustomFileInput(e.target.files[0], 'solo');
+      e.target.value = '';
+    });
     dom.btnSoloFetchUrl.addEventListener('click', () => handleFetchUrl(dom.soloCustomUrl.value, 'solo'));
+    dom.soloCustomUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleFetchUrl(dom.soloCustomUrl.value, 'solo'); }
+    });
     dom.btnSoloCustomRand.addEventListener('click', () => pickRandomClassicForCustom('solo'));
     dom.soloTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
       state.soloConfig.duration = Number(b.dataset.duration);
@@ -2589,8 +2815,14 @@
     dom.lobbyStylePicker.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => {
       if (state.isHost) sendWs({ type: 'update_settings', brushStyle: b.dataset.style });
     }));
-    dom.lobbyCustomFile.addEventListener('change', (e) => handleCustomFileInput(e.target.files[0], 'lobby'));
+    dom.lobbyCustomFile.addEventListener('change', (e) => {
+      handleCustomFileInput(e.target.files[0], 'lobby');
+      e.target.value = '';
+    });
     dom.btnLobbyFetchUrl.addEventListener('click', () => handleFetchUrl(dom.lobbyCustomUrl.value, 'lobby'));
+    dom.lobbyCustomUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleFetchUrl(dom.lobbyCustomUrl.value, 'lobby'); }
+    });
     dom.btnLobbyCustomRand.addEventListener('click', () => pickRandomClassicForCustom('lobby'));
     dom.lobbyTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
       if (state.isHost) sendWs({ type: 'update_settings', duration: Number(b.dataset.duration) });
@@ -2627,13 +2859,36 @@
       dom.opacityVal.textContent = `${dom.brushOpacity.value}%`;
     });
 
+    if (dom.btnFinishEarly) {
+      dom.btnFinishEarly.addEventListener('click', () => {
+        if (state.mode !== 'solo' || state.phase !== 'playing' || !state.hasPaintedStroke) return;
+        SoundFX.ensure();
+        if (state.gameMode === 'word') finishSoloWordRound();
+        else finishSoloScoredRound();
+      });
+    }
+
     dom.btnQuitGame.addEventListener('click', () => {
+      state.roundSeq++;
       stopRoundTimers();
       clearGrids();
       state.phase = 'idle';
       dom.countdownOverlay.classList.add('hidden');
       if (state.mode === 'multi' && state.roomCode) sendWs({ type: 'leave_room' });
       else showView('home');
+    });
+
+    window.addEventListener('online', () => {
+      if (!state.wsConnected) {
+        state.reconnectAttempts = 0;
+        connectWs();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !state.wsConnected && !state.manualClose) {
+        state.reconnectAttempts = 0;
+        connectWs();
+      }
     });
 
     // Voting submit

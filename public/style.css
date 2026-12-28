@@ -84,6 +84,7 @@ html, body {
   font-family: var(--font-ui);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
   transition: background-color 180ms ease, color 180ms ease;
 }
 
@@ -373,6 +374,20 @@ html[data-theme="nma"] .pill-dot {
   color: var(--ink);
 }
 
+.status-badge.reconnecting::before {
+  background: #f59e0b;
+  animation: pulseRecon 1s ease-in-out infinite;
+}
+
+.status-badge.reconnecting {
+  color: var(--ink);
+}
+
+@keyframes pulseRecon {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
@@ -400,6 +415,18 @@ html[data-theme="nma"] .pill-dot {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 12px;
+}
+
+.modal-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-close-btn {
+  padding: 4px 10px;
+  font-size: 1.05rem;
+  line-height: 1.1;
 }
 
 .brand-mini {
@@ -1676,15 +1703,15 @@ html[data-theme="nma"] .plaque {
   flex-wrap: wrap;
   justify-content: center;
   gap: clamp(18px, 4vw, 48px);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .solo-word-showcase {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .word-result-pill,
@@ -1705,19 +1732,21 @@ html[data-theme="nma"] .plaque {
 .word-result-banner {
   display: flex;
   max-width: 420px;
-  margin: 0 auto 16px;
+  margin: 0 auto 14px;
 }
 
 .result-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .result-card .pixel-img {
-  width: min(38vw, 310px);
-  height: min(38vw, 310px);
+  width: min(36vw, calc(100dvh - 440px), 280px);
+  height: min(36vw, calc(100dvh - 440px), 280px);
+  min-width: 170px;
+  min-height: 170px;
   display: block;
   border: 2px solid var(--ink);
   background: var(--raw-canvas);
@@ -1728,10 +1757,10 @@ html[data-theme="nma"] .plaque {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  padding: 12px 22px;
+  gap: 14px;
+  padding: 10px 18px;
   max-width: 680px;
-  margin: 0 auto 14px;
+  margin: 0 auto 10px;
   background: var(--panel);
   border: 2px solid var(--ink);
   border-radius: 14px;
@@ -2014,7 +2043,6 @@ html[data-theme="nma"] .rank-card.rank-1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
   text-align: center;
 }
 
@@ -2026,6 +2054,7 @@ html[data-theme="nma"] .rank-card.rank-1 {
 }
 
 .custom-empty-text {
+  padding: 10px;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--ink-soft);
@@ -2374,3 +2403,129 @@ html[data-theme="nma"] .winner-banner {
     height: min(86vw, 320px);
   }
 }
+
+/* =========================================================================
+   SharaArt v4 Polish: Gallery Filter, Active Swatch/Grid & Mobile Layout
+   ========================================================================= */
+.gallery-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#solo-gallery-search {
+  flex: 1;
+  min-width: 160px;
+  padding: 6px 10px;
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+}
+
+#solo-gallery-search:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.diff-pills .pill {
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  padding: 6px 9px;
+}
+
+.gallery-empty-state {
+  grid-column: 1 / -1;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: var(--toolbar);
+  border: 2px dashed var(--toolbar-dark);
+  border-radius: 10px;
+}
+
+.studio-swatches .swatch-btn.active {
+  outline: 2.5px solid var(--brass);
+  outline-offset: 1px;
+  transform: translateY(-1px);
+  z-index: 2;
+}
+
+#btn-grid-custom.grid-active {
+  background: #d8f5df;
+  color: #14532d;
+}
+
+.card-diff {
+  font-size: 0.6rem;
+  color: var(--brass-dark);
+  line-height: 1;
+}
+
+html[data-theme="nma"] .card-diff {
+  color: var(--brass);
+}
+
+@media (max-width: 760px) {
+  .view {
+    padding: 10px 10px 20px;
+  }
+
+  .mode-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .mode-tab {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+
+  .gallery-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .diff-pills {
+    display: flex;
+    width: 100%;
+  }
+
+  .diff-pills .pill {
+    flex: 1;
+  }
+
+  #reference-easel .canvas-stack {
+    width: min(62vw, 220px);
+    height: min(62vw, 220px);
+  }
+
+  #paint-stack {
+    width: min(86vw, 330px);
+    height: min(86vw, 330px);
+  }
+
+  .studio-swatches {
+    grid-template-columns: repeat(10, minmax(20px, 1fr));
+    width: 100%;
+  }
+
+  .studio-swatches .swatch-btn {
+    width: 100%;
+    height: 20px;
+  }
+
+  .custom-dock .dock-section {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+

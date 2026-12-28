@@ -1,0 +1,29 @@
+# Alternative to PM2: systemd service unit for SharaArt (شەڕە ئاڕت)
+# Install:
+#   sudo cp deploy/shara-art.service /etc/systemd/system/shara-art.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now shara-art
+#   sudo systemctl status shara-art
+
+[Unit]
+Description=SharaArt Speed-Painting Studio (Node.js)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/shara-art
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3050
+Environment=TRUST_PROXY=1
+ExecStart=/usr/bin/node /var/www/shara-art/server.js
+Restart=on-failure
+RestartSec=3
+MemoryMax=180M
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

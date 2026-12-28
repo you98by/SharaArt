@@ -1,11 +1,12 @@
 {
   "name": "shara-art",
-  "version": "2.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "SharaArt (شەڕە ئاڕت) — Lightweight multiplayer and single-player speed-painting & draw-the-word game.",
+  "description": "SharaArt (شەڕە ئاڕت) — Lightweight multiplayer and single-player speed-painting studio with 30 real museum masterpieces, 1v1 duels, draw-the-word voting & textured custom brushes.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check public/paintings.js && node --check public/grader.js && node --check public/brushes.js && node --check public/game.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

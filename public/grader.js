@@ -2,14 +2,14 @@
   'use strict';
 
   /**
-   * SharaArt v3 Perceptual Multi-Metric Artwork Grader
-   * Runs entirely on 160x160 ImageData buffers in <2ms on any CPU.
+   * SharaArt v4 Perceptual Multi-Metric Artwork Grader
+   * Works dynamically at any square buffer size (200x200 default) in ~2-3ms on CPU.
    *
    * Metrics (each 0..100):
    * - color     (0.38): Redmean perceptual RGB distance on painted pixels
-   * - layout    (0.24): 20x20 (8x8px block) mean color similarity
-   * - structure (0.24): 40x40 (4x4px block) patch SSIM + Sobel edge similarity
-   * - palette   (0.14): 4x4x4 (64-bin) normalized RGB histogram intersection
+   * - layout    (0.24): 20x20 block mean color similarity (10x10px @ 200x200)
+   * - structure (0.24): 40x40 patch SSIM + Gaussian-smoothed Sobel edge similarity
+   * - palette   (0.14): Soft trilinear 4x4x4 (64-bin) RGB histogram intersection
    */
 
   function redmeanDist(r1, g1, b1, r2, g2, b2) {
@@ -22,6 +22,59 @@
       (4 * dg * dg) +
       ((2 + (255 - rmean) / 256) * db * db)
     );
+  }
+
+  function addTrilinearBin(hist, r, g, b) {
+    const rf = (r / 255) * 3;
+    const gf = (g / 255) * 3;
+    const bf = (b / 255) * 3;
+
+    const r0 = Math.min(2, rf | 0);
+    const g0 = Math.min(2, gf | 0);
+    const b0 = Math.min(2, bf | 0);
+
+    const fr = rf - r0;
+    const fg = gf - g0;
+    const fb = bf - b0;
+
+    const wr0 = 1 - fr;
+    const wg0 = 1 - fg;
+    const wb0 = 1 - fb;
+
+    const rOff0 = r0 << 4;
+    const rOff1 = (r0 + 1) << 4;
+    const gOff0 = g0 << 2;
+    const gOff1 = (g0 + 1) << 2;
+
+    const w00 = wr0 * wg0;
+    const w01 = wr0 * fg;
+    const w10 = fr * wg0;
+    const w11 = fr * fg;
+
+    hist[rOff0 | gOff0 | b0] += w00 * wb0;
+    hist[rOff0 | gOff0 | (b0 + 1)] += w00 * fb;
+    hist[rOff0 | gOff1 | b0] += w01 * wb0;
+    hist[rOff0 | gOff1 | (b0 + 1)] += w01 * fb;
+    hist[rOff1 | gOff0 | b0] += w10 * wb0;
+    hist[rOff1 | gOff0 | (b0 + 1)] += w10 * fb;
+    hist[rOff1 | gOff1 | b0] += w11 * wb0;
+    hist[rOff1 | gOff1 | (b0 + 1)] += w11 * fb;
+  }
+
+  function smooth3x3(src, dst, cols, rows) {
+    for (let y = 0; y < rows; y++) {
+      const y0 = y > 0 ? y - 1 : 0;
+      const y1 = y < rows - 1 ? y + 1 : rows - 1;
+      for (let x = 0; x < cols; x++) {
+        const x0 = x > 0 ? x - 1 : 0;
+        const x1 = x < cols - 1 ? x + 1 : cols - 1;
+        dst[y * cols + x] = (
+          src[y0 * cols + x0] + 2 * src[y0 * cols + x] + src[y0 * cols + x1] +
+          2 * src[y * cols + x0] + 4 * src[y * cols + x] + 2 * src[y * cols + x1] +
+          src[y1 * cols + x0] + 2 * src[y1 * cols + x] + src[y1 * cols + x1]
+        ) * 0.0625;
+      }
+    }
   }
 
   function gradeArtwork(playerImageData, targetImageData, bgRgb = [236, 231, 220], fastOnly = false) {
@@ -37,7 +90,7 @@
     let paintedCount = 0;
     let colorSum = 0;
 
-    // 20x20 coarse layout blocks (8x8 pixels each when size === 160)
+    // 20x20 coarse layout blocks (10x10 pixels each when size === 200)
     const bCols = 20;
     const bRows = 20;
     const bSize = Math.max(1, Math.floor(w / bCols));
@@ -51,7 +104,7 @@
     const tBlockB = new Float32Array(bCount);
     const tBlockN = new Uint16Array(bCount);
 
-    // 40x40 structure luminance grids (4x4 pixels each when size === 160)
+    // 40x40 structure luminance grids (5x5 pixels each when size === 200)
     const sCols = 40;
     const sRows = 40;
     const sSize = Math.max(1, Math.floor(w / sCols));
@@ -61,9 +114,9 @@
     const pLumN = fastOnly ? null : new Uint16Array(sCount);
     const tLumN = fastOnly ? null : new Uint16Array(sCount);
 
-    // 64-bin RGB histogram (4x4x4)
-    const pHist = fastOnly ? null : new Uint32Array(64);
-    const tHist = fastOnly ? null : new Uint32Array(64);
+    // Soft trilinear 64-bin RGB histogram (4x4x4)
+    const pHist = fastOnly ? null : new Float32Array(64);
+    const tHist = fastOnly ? null : new Float32Array(64);
 
     for (let y = 0; y < h; y++) {
       const by = Math.min(bRows - 1, (y / bSize) | 0);
@@ -119,14 +172,12 @@
           const si = sy * sCols + sx;
           tLum[si] += 0.299 * tr + 0.587 * tg + 0.114 * tb;
           tLumN[si]++;
-          const tBin = ((tr >> 6) << 4) | ((tg >> 6) << 2) | (tb >> 6);
-          tHist[tBin]++;
+          addTrilinearBin(tHist, tr, tg, tb);
 
           if (isPainted) {
             pLum[si] += 0.299 * pr + 0.587 * pg + 0.114 * pb;
             pLumN[si]++;
-            const pBin = (((pr | 0) >> 6) << 4) | (((pg | 0) >> 6) << 2) | ((pb | 0) >> 6);
-            pHist[pBin]++;
+            addTrilinearBin(pHist, pr, pg, pb);
           }
         }
       }
@@ -218,10 +269,9 @@
     }
     const ssimVal = ssimPatches > 0 ? ssimSum / ssimPatches : 0;
 
-    // Metric 3b: Sobel edge magnitude cosine similarity on 40x40 grid
-    let dot = 0;
-    let normP = 0;
-    let normT = 0;
+    // Metric 3b: Sobel edge magnitude + 3x3 Gaussian smoothing + cosine similarity
+    const pEdgeRaw = new Float32Array(sCount);
+    const tEdgeRaw = new Float32Array(sCount);
     for (let y = 1; y < sRows - 1; y++) {
       for (let x = 1; x < sCols - 1; x++) {
         const idx = y * sCols + x;
@@ -239,8 +289,23 @@
         const tgy =
           -tLum[idx - sCols - 1] - 2 * tLum[idx - sCols] - tLum[idx - sCols + 1] +
           tLum[idx + sCols - 1] + 2 * tLum[idx + sCols] + tLum[idx + sCols + 1];
-        const pm = Math.hypot(pgx, pgy);
-        const tm = Math.hypot(tgx, tgy);
+        pEdgeRaw[idx] = Math.hypot(pgx, pgy);
+        tEdgeRaw[idx] = Math.hypot(tgx, tgy);
+      }
+    }
+    const pEdge = new Float32Array(sCount);
+    const tEdge = new Float32Array(sCount);
+    smooth3x3(pEdgeRaw, pEdge, sCols, sRows);
+    smooth3x3(tEdgeRaw, tEdge, sCols, sRows);
+
+    let dot = 0;
+    let normP = 0;
+    let normT = 0;
+    for (let y = 1; y < sRows - 1; y++) {
+      for (let x = 1; x < sCols - 1; x++) {
+        const idx = y * sCols + x;
+        const pm = pEdge[idx];
+        const tm = tEdge[idx];
         dot += pm * tm;
         normP += pm * pm;
         normT += tm * tm;
@@ -250,7 +315,7 @@
     const structCovFactor = Math.min(1, coverage / 0.65);
     const structureScore = (0.55 * ssimVal + 0.45 * edgeCos) * structCovFactor * 100;
 
-    // Metric 4: 64-bin normalized RGB histogram intersection
+    // Metric 4: Soft trilinear 64-bin normalized RGB histogram intersection
     let histInter = 0;
     for (let bin = 0; bin < 64; bin++) {
       const pf = pHist[bin] / paintedCount;
@@ -305,7 +370,6 @@
       const tooClose = chosen.some((c) => redmeanDist(c[0], c[1], c[2], rgb[0], rgb[1], rgb[2]) < 75);
       if (!tooClose) chosen.push(rgb);
     }
-    // Fill remaining slots if image is very monochromatic
     for (const rgb of sorted) {
       if (chosen.length >= count) break;
       const exists = chosen.some((c) => redmeanDist(c[0], c[1], c[2], rgb[0], rgb[1], rgb[2]) < 24);
@@ -332,7 +396,6 @@
     for (let i = 0; i < tData.length; i += 4) {
       const pa = pData[i + 3];
       if (pa < 10) {
-        // Unpainted missed pixel -> muted crimson-gray
         oData[i] = 185;
         oData[i + 1] = 48;
         oData[i + 2] = 56;
@@ -347,19 +410,16 @@
       const sim = Math.max(0, 1 - d / 420);
 
       if (sim >= 0.72) {
-        // Accurate -> crisp emerald green
         const k = (sim - 0.72) / 0.28;
         oData[i] = Math.round(90 - 50 * k);
         oData[i + 1] = Math.round(180 + 45 * k);
         oData[i + 2] = Math.round(95 - 20 * k);
       } else if (sim >= 0.4) {
-        // Close -> warm amber
         const k = (sim - 0.4) / 0.32;
         oData[i] = Math.round(235 - 30 * k);
         oData[i + 1] = Math.round(125 + 75 * k);
         oData[i + 2] = Math.round(35);
       } else {
-        // Wrong color -> bright red
         oData[i] = Math.round(205 + 25 * sim);
         oData[i + 1] = Math.round(45 + 65 * sim);
         oData[i + 2] = 48;

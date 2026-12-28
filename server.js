@@ -7,21 +7,24 @@ const path = require('path');
 const net = require('net');
 const dns = require('dns').promises;
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer, WebSocket } = require('ws');
 
+const APP_VERSION = '4.0.0';
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PAINTINGS_DIR = path.join(PUBLIC_DIR, 'paintings');
 const STATIC_FILES = new Map([
-  ['/', { file: 'index.html', type: 'text/html; charset=utf-8' }],
-  ['/index.html', { file: 'index.html', type: 'text/html; charset=utf-8' }],
-  ['/style.css', { file: 'style.css', type: 'text/css; charset=utf-8' }],
-  ['/paintings.js', { file: 'paintings.js', type: 'application/javascript; charset=utf-8' }],
-  ['/grader.js', { file: 'grader.js', type: 'application/javascript; charset=utf-8' }],
-  ['/brushes.js', { file: 'brushes.js', type: 'application/javascript; charset=utf-8' }],
-  ['/game.js', { file: 'game.js', type: 'application/javascript; charset=utf-8' }],
+  ['/', { file: 'index.html', type: 'text/html; charset=utf-8', cacheControl: 'no-cache', isHtml: true, compress: true }],
+  ['/index.html', { file: 'index.html', type: 'text/html; charset=utf-8', cacheControl: 'no-cache', isHtml: true, compress: true }],
+  ['/style.css', { file: 'style.css', type: 'text/css; charset=utf-8', cacheControl: 'public, max-age=3600', isHtml: false, compress: true }],
+  ['/paintings.js', { file: 'paintings.js', type: 'application/javascript; charset=utf-8', cacheControl: 'public, max-age=3600', isHtml: false, compress: true }],
+  ['/grader.js', { file: 'grader.js', type: 'application/javascript; charset=utf-8', cacheControl: 'public, max-age=3600', isHtml: false, compress: true }],
+  ['/brushes.js', { file: 'brushes.js', type: 'application/javascript; charset=utf-8', cacheControl: 'public, max-age=3600', isHtml: false, compress: true }],
+  ['/game.js', { file: 'game.js', type: 'application/javascript; charset=utf-8', cacheControl: 'public, max-age=3600', isHtml: false, compress: true }],
 ]);
 const PAINTING_PNG_RE = /^\/paintings\/(\d{2})\.png$/;
 
@@ -31,11 +34,19 @@ const MAX_PLAYERS_DUEL = 2;
 const MAX_NAME_LEN = 18;
 const MAX_CUSTOM_WORD_LEN = 28;
 const MAX_CUSTOM_LABEL_LEN = 36;
-const MAX_SNAPSHOT_LEN = 75000;
-const MAX_LIVE_FRAME_LEN = 28000;
+const MAX_SNAPSHOT_LEN = 96000;
+const MAX_CUSTOM_DATA_URL_LEN = 88000;
+const MAX_LIVE_FRAME_LEN = 32000;
 const LIVE_FRAME_MIN_MS = 240;
 const MAX_FETCH_BYTES = 4 * 1024 * 1024;
+const MAX_CONCURRENT_FETCHES = 12;
 const FETCH_TIMEOUT_MS = 5000;
+const RATE_LIMIT_FETCH_PER_MIN = Math.max(5, parseInt(process.env.RATE_LIMIT_FETCH_PER_MIN || '25', 10) || 25);
+const RATE_LIMIT_ROOMS_PER_MIN = Math.max(2, parseInt(process.env.RATE_LIMIT_ROOMS_PER_MIN || '10', 10) || 10);
+const MAX_WS_PER_IP = Math.max(2, parseInt(process.env.MAX_WS_PER_IP || '20', 10) || 20);
+const MAX_WS_TOTAL = 1200;
+const WS_MSG_LIMIT = 90;
+const WS_MSG_WINDOW_MS = 10000;
 const SNAPSHOT_RE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const ALLOWED_DURATIONS = new Set([45, 60, 90, 180]);
@@ -50,6 +61,9 @@ const HEARTBEAT_MS = 25000;
 const SWEEP_MS = 60000;
 const STALE_ROOM_MS = 2 * 60 * 60 * 1000;
 const PAINTING_COUNT = 30;
+
+const CSP_HEADER =
+  "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' ws: wss:; base-uri 'self'; form-action 'self'; frame-ancestors 'self';";
 
 const WORDS = [
   // Animals (26)
@@ -219,7 +233,102 @@ const ALIAS_ADJ = ['Bright', 'Bold', 'Swift', 'Wobbly', 'Grand', 'Keen', 'Wild',
 const ALIAS_NOUN = ['Brush', 'Artist', 'Painter', 'Sketch', 'Master', 'Dabber', 'Star', 'Hero'];
 
 const rooms = new Map();
+const staticCache = new Map();
+const fetchRateMap = new Map();
+const roomCreateRateMap = new Map();
+const wsIpCounts = new Map();
+let activeFetches = 0;
 const startedAt = Date.now();
+
+// =========================================================================
+// Static Cache, Security Headers & Rate Limiting
+// =========================================================================
+function computeEtag(buf) {
+  return `W/"${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}"`;
+}
+
+function loadStaticCache() {
+  staticCache.clear();
+  const byFile = new Map();
+  for (const [route, meta] of STATIC_FILES.entries()) {
+    let entry = byFile.get(meta.file);
+    if (!entry) {
+      const fullPath = path.resolve(PUBLIC_DIR, meta.file);
+      if (!fullPath.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(fullPath)) continue;
+      const raw = fs.readFileSync(fullPath);
+      entry = {
+        raw,
+        gzip: meta.compress ? zlib.gzipSync(raw, { level: 6 }) : null,
+        etag: computeEtag(raw),
+        type: meta.type,
+        cacheControl: meta.cacheControl,
+        isHtml: meta.isHtml,
+      };
+      byFile.set(meta.file, entry);
+    }
+    staticCache.set(route, entry);
+  }
+
+  for (let i = 0; i < PAINTING_COUNT; i++) {
+    const idStr = String(i).padStart(2, '0');
+    const fullPath = path.resolve(PAINTINGS_DIR, `${idStr}.png`);
+    if (!fullPath.startsWith(PAINTINGS_DIR + path.sep) || !fs.existsSync(fullPath)) continue;
+    const raw = fs.readFileSync(fullPath);
+    staticCache.set(`/paintings/${idStr}.png`, {
+      raw,
+      gzip: null,
+      etag: computeEtag(raw),
+      type: 'image/png',
+      cacheControl: 'public, max-age=86400',
+      isHtml: false,
+    });
+  }
+}
+
+function baseSecurityHeaders(isHtml = false) {
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  };
+  if (isHtml) headers['Content-Security-Policy'] = CSP_HEADER;
+  return headers;
+}
+
+function getClientIp(req) {
+  if (TRUST_PROXY) {
+    const realIp = req.headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      const first = xff.split(',')[0].trim();
+      if (first) return first;
+    }
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function isRateLimited(map, key, limit, windowMs) {
+  const now = Date.now();
+  let rec = map.get(key);
+  if (!rec || now >= rec.resetAt) {
+    rec = { count: 1, resetAt: now + windowMs };
+    map.set(key, rec);
+    return { limited: false, retryAfter: 0 };
+  }
+  if (rec.count >= limit) {
+    return { limited: true, retryAfter: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  rec.count++;
+  return { limited: false, retryAfter: 0 };
+}
+
+function pruneRateMap(map, now) {
+  for (const [k, rec] of map.entries()) {
+    if (now >= rec.resetAt) map.delete(k);
+  }
+}
 
 function randomCode() {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -282,9 +391,10 @@ function pickWord(category, customWord, lastWordId) {
 // SSRF-Safe Internet Image Proxy
 // =========================================================================
 function isPrivateIp(ip) {
-  const ver = net.isIP(ip);
+  const clean = String(ip || '').replace(/^\[|\]$/g, '');
+  const ver = net.isIP(clean);
   if (ver === 4) {
-    const parts = ip.split('.').map(Number);
+    const parts = clean.split('.').map(Number);
     if (parts[0] === 0 || parts[0] === 10 || parts[0] === 127) return true;
     if (parts[0] === 169 && parts[1] === 254) return true;
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
@@ -294,7 +404,7 @@ function isPrivateIp(ip) {
     return false;
   }
   if (ver === 6) {
-    const low = ip.toLowerCase();
+    const low = clean.toLowerCase();
     if (low === '::' || low === '::1') return true;
     if (low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80:')) return true;
     if (low.startsWith('::ffff:')) {
@@ -306,17 +416,13 @@ function isPrivateIp(ip) {
   return true;
 }
 
-function hasValidImageMagic(buf) {
-  if (!buf || buf.length < 12) return false;
-  // PNG
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
-  // JPEG
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
-  // GIF
-  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return true;
-  // WebP
-  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return true;
-  return false;
+function detectImageMime(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  return null;
 }
 
 async function safeFetchImage(rawUrl, redirectsLeft = 2) {
@@ -332,13 +438,14 @@ async function safeFetchImage(rawUrl, redirectsLeft = 2) {
   if (!parsed.hostname) {
     throw Object.assign(new Error('Missing hostname.'), { status: 400 });
   }
-  if (net.isIP(parsed.hostname) && isPrivateIp(parsed.hostname)) {
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(bareHost) && isPrivateIp(bareHost)) {
     throw Object.assign(new Error('Blocked private IP address.'), { status: 403 });
   }
 
   let addrs;
   try {
-    addrs = await dns.lookup(parsed.hostname, { all: true });
+    addrs = await dns.lookup(bareHost, { all: true });
   } catch {
     throw Object.assign(new Error('Could not resolve host.'), { status: 400 });
   }
@@ -350,16 +457,24 @@ async function safeFetchImage(rawUrl, redirectsLeft = 2) {
   const client = parsed.protocol === 'https:' ? https : http;
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (err, value) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(value);
+    };
+
     const req = client.request(
       {
         protocol: parsed.protocol,
-        hostname: parsed.hostname,
+        hostname: bareHost,
         port: parsed.port || undefined,
         path: parsed.pathname + parsed.search,
         method: 'GET',
         timeout: FETCH_TIMEOUT_MS,
         headers: {
-          'User-Agent': 'SharaArt/3.0 (Image Proxy)',
+          'User-Agent': 'SharaArt/4.0 (Image Proxy)',
           Accept: 'image/png,image/jpeg,image/webp,image/gif,*/*;q=0.5',
         },
         lookup: (_host, opts, cb) => {
@@ -372,51 +487,68 @@ async function safeFetchImage(rawUrl, redirectsLeft = 2) {
         if (status >= 300 && status < 400 && upRes.headers.location) {
           upRes.resume();
           if (redirectsLeft <= 0) {
-            reject(Object.assign(new Error('Too many redirects.'), { status: 400 }));
+            done(Object.assign(new Error('Too many redirects.'), { status: 400 }));
             return;
           }
-          const nextUrl = new URL(upRes.headers.location, parsed).toString();
-          safeFetchImage(nextUrl, redirectsLeft - 1).then(resolve, reject);
+          let nextUrl;
+          try {
+            nextUrl = new URL(upRes.headers.location, parsed).toString();
+          } catch {
+            done(Object.assign(new Error('Invalid redirect URL.'), { status: 400 }));
+            return;
+          }
+          safeFetchImage(nextUrl, redirectsLeft - 1).then(
+            (v) => done(null, v),
+            (e) => done(e)
+          );
           return;
         }
         if (status !== 200) {
           upRes.resume();
-          reject(Object.assign(new Error(`Upstream returned HTTP ${status}.`), { status: 502 }));
+          done(Object.assign(new Error(`Upstream returned HTTP ${status}.`), { status: 502 }));
           return;
         }
         const ctype = String(upRes.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-        if (!ctype.startsWith('image/')) {
+        if (ctype === 'image/svg+xml') {
           upRes.resume();
-          reject(Object.assign(new Error('URL did not return an image.'), { status: 400 }));
+          done(Object.assign(new Error('SVG images are not allowed.'), { status: 400 }));
+          return;
+        }
+        if (ctype && !ctype.startsWith('image/') && ctype !== 'application/octet-stream') {
+          upRes.resume();
+          done(Object.assign(new Error('URL did not return an image.'), { status: 400 }));
           return;
         }
         const chunks = [];
         let total = 0;
         upRes.on('data', (chunk) => {
+          if (settled) return;
           total += chunk.length;
           if (total > MAX_FETCH_BYTES) {
             req.destroy();
-            reject(Object.assign(new Error('Image exceeds 4 MB limit.'), { status: 413 }));
+            done(Object.assign(new Error('Image exceeds 4 MB limit.'), { status: 413 }));
             return;
           }
           chunks.push(chunk);
         });
         upRes.on('end', () => {
+          if (settled) return;
           const buf = Buffer.concat(chunks);
-          if (!hasValidImageMagic(buf)) {
-            reject(Object.assign(new Error('Unsupported or invalid image data.'), { status: 400 }));
+          const detectedMime = detectImageMime(buf);
+          if (!detectedMime) {
+            done(Object.assign(new Error('Unsupported or invalid image data.'), { status: 400 }));
             return;
           }
-          resolve({ buffer: buf, contentType: ctype });
+          done(null, { buffer: buf, contentType: detectedMime });
         });
-        upRes.on('error', (err) => reject(Object.assign(err, { status: 502 })));
+        upRes.on('error', (err) => done(Object.assign(err, { status: 502 })));
       }
     );
     req.on('timeout', () => {
       req.destroy();
-      reject(Object.assign(new Error('Image download timed out.'), { status: 504 }));
+      done(Object.assign(new Error('Image download timed out.'), { status: 504 }));
     });
-    req.on('error', (err) => reject(Object.assign(err, { status: 502 })));
+    req.on('error', (err) => done(Object.assign(err, { status: 502 })));
     req.end();
   });
 }
@@ -701,6 +833,11 @@ function getAuthorizedRoom(ws) {
 }
 
 function handleCreateRoom(ws, msg) {
+  const rate = isRateLimited(roomCreateRateMap, ws.clientIp || 'unknown', RATE_LIMIT_ROOMS_PER_MIN, 60000);
+  if (rate.limited) {
+    sendJson(ws, { type: 'error', message: `Too many rooms created. Retry in ${rate.retryAfter}s.` });
+    return;
+  }
   leaveCurrentRoom(ws, false);
   if (rooms.size >= MAX_ROOMS) {
     sendJson(ws, { type: 'error', message: 'Server is at room capacity.' });
@@ -844,7 +981,7 @@ function handleSetCustomImage(ws, msg) {
     sendJson(ws, { type: 'error', message: 'Cannot change image during a round.' });
     return;
   }
-  if (typeof msg.dataUrl !== 'string' || msg.dataUrl.length > 70000 || !SNAPSHOT_RE.test(msg.dataUrl)) {
+  if (typeof msg.dataUrl !== 'string' || msg.dataUrl.length > MAX_CUSTOM_DATA_URL_LEN || !SNAPSHOT_RE.test(msg.dataUrl)) {
     sendJson(ws, { type: 'error', message: 'Invalid or oversized custom image.' });
     return;
   }
@@ -866,6 +1003,11 @@ function handleUpdateSettings(ws, msg) {
   }
   if (room.state !== 'lobby' && room.state !== 'results') {
     sendJson(ws, { type: 'error', message: 'Cannot change settings during a round.' });
+    return;
+  }
+
+  if (msg.duelMode === true && room.players.size > MAX_PLAYERS_DUEL) {
+    sendJson(ws, { type: 'error', message: 'Cannot switch to 1v1 Duel while more than 2 players are in the room.' });
     return;
   }
 
@@ -1164,119 +1306,149 @@ function handleReturnLobby(ws) {
 }
 
 // =========================================================================
-// HTTP Server
+// HTTP Server (In-Memory Cache + Gzip + ETag + Hardened Headers)
 // =========================================================================
+loadStaticCache();
+
 const server = http.createServer(async (req, res) => {
   let urlObj;
   try {
     urlObj = new URL(req.url || '/', 'http://localhost');
   } catch {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', ...baseSecurityHeaders() });
     res.end('Bad Request');
     return;
   }
   const pathname = urlObj.pathname;
 
   if (req.method === 'GET' && pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    const rssMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...baseSecurityHeaders(),
+    });
     res.end(JSON.stringify({
       ok: true,
       app: 'SharaArt',
+      version: APP_VERSION,
       paintings: PAINTING_COUNT,
       words: WORDS.length,
       rooms: rooms.size,
       players: totalPlayersCount(),
+      wsClients: wss.clients.size,
+      memRssMb: rssMb,
       uptime: Math.floor((Date.now() - startedAt) / 1000),
     }));
     return;
   }
 
   if (req.method === 'GET' && pathname === '/favicon.ico') {
-    res.writeHead(204);
+    res.writeHead(204, baseSecurityHeaders());
     res.end();
     return;
   }
 
   if (req.method === 'GET' && (pathname === '/api/fetch-image' || pathname.endsWith('/api/fetch-image'))) {
+    const ip = getClientIp(req);
+    const rate = isRateLimited(fetchRateMap, ip, RATE_LIMIT_FETCH_PER_MIN, 60000);
+    if (rate.limited) {
+      res.writeHead(429, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Retry-After': String(rate.retryAfter),
+        ...baseSecurityHeaders(),
+      });
+      res.end(JSON.stringify({ error: `Rate limit exceeded. Try again in ${rate.retryAfter}s.` }));
+      return;
+    }
+    if (activeFetches >= MAX_CONCURRENT_FETCHES) {
+      res.writeHead(503, {
+        'Content-Type': 'application/json; charset=utf-8',
+        ...baseSecurityHeaders(),
+      });
+      res.end(JSON.stringify({ error: 'Image proxy is busy. Please retry shortly.' }));
+      return;
+    }
     const rawTarget = urlObj.searchParams.get('url') || '';
+    activeFetches++;
     try {
       const { buffer, contentType } = await safeFetchImage(rawTarget);
       res.writeHead(200, {
         'Content-Type': contentType,
         'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
+        ...baseSecurityHeaders(),
       });
       res.end(buffer);
     } catch (err) {
-      res.writeHead(err.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(err.status || 400, {
+        'Content-Type': 'application/json; charset=utf-8',
+        ...baseSecurityHeaders(),
+      });
       res.end(JSON.stringify({ error: err.message || 'Could not fetch image.' }));
+    } finally {
+      activeFetches = Math.max(0, activeFetches - 1);
     }
     return;
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8', ...baseSecurityHeaders() });
     res.end('Method Not Allowed');
     return;
   }
 
-  // Real quantized paintings (/paintings/00.png .. 29.png)
-  const pMatch = PAINTING_PNG_RE.exec(pathname);
-  if (pMatch) {
-    const idNum = parseInt(pMatch[1], 10);
-    if (idNum >= 0 && idNum < PAINTING_COUNT) {
-      const imgPath = path.resolve(PAINTINGS_DIR, `${pMatch[1]}.png`);
-      if (imgPath.startsWith(PAINTINGS_DIR + path.sep)) {
-        fs.readFile(imgPath, (err, data) => {
-          if (err) {
-            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('Not Found');
-            return;
-          }
-          res.writeHead(200, {
-            'Content-Type': 'image/png',
-            'Cache-Control': 'public, max-age=86400',
-            'X-Content-Type-Options': 'nosniff',
-          });
-          if (req.method === 'HEAD') res.end();
-          else res.end(data);
-        });
-        return;
-      }
-    }
+  let cacheEntry = staticCache.get(pathname);
+  if (!cacheEntry && PAINTING_PNG_RE.test(pathname)) {
+    cacheEntry = staticCache.get(pathname);
   }
-
-  const entry = STATIC_FILES.get(pathname);
-  if (!entry) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  if (!cacheEntry) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...baseSecurityHeaders() });
     res.end('Not Found');
     return;
   }
 
-  const fullPath = path.resolve(PUBLIC_DIR, entry.file);
-  if (!fullPath.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
+  const ifNoneMatch = req.headers['if-none-match'];
+  if (ifNoneMatch && ifNoneMatch === cacheEntry.etag) {
+    res.writeHead(304, {
+      ETag: cacheEntry.etag,
+      'Cache-Control': cacheEntry.cacheControl,
+      ...baseSecurityHeaders(cacheEntry.isHtml),
+    });
+    res.end();
     return;
   }
 
-  fs.readFile(fullPath, (err, data) => {
-    if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Internal Server Error');
-      return;
-    }
-    res.writeHead(200, {
-      'Content-Type': entry.type,
-      'Cache-Control': 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
-    });
-    if (req.method === 'HEAD') res.end();
-    else res.end(data);
-  });
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  const sendGzip = Boolean(cacheEntry.gzip && /\bgzip\b/i.test(acceptEnc));
+  const body = sendGzip ? cacheEntry.gzip : cacheEntry.raw;
+  const headers = {
+    'Content-Type': cacheEntry.type,
+    'Cache-Control': cacheEntry.cacheControl,
+    ETag: cacheEntry.etag,
+    'Content-Length': String(body.length),
+    ...baseSecurityHeaders(cacheEntry.isHtml),
+  };
+  if (cacheEntry.gzip) headers.Vary = 'Accept-Encoding';
+  if (sendGzip) headers['Content-Encoding'] = 'gzip';
+
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') res.end();
+  else res.end(body);
 });
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 96 * 1024 });
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error(`SharaArt failed to start: port ${PORT} on ${HOST} is already in use.`);
+  } else {
+    console.error('SharaArt server error:', err);
+  }
+  process.exit(1);
+});
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 
 server.on('upgrade', (req, socket, head) => {
   let pathname = '/';
@@ -1286,22 +1458,62 @@ server.on('upgrade', (req, socket, head) => {
     socket.destroy();
     return;
   }
-  if (pathname === '/' || pathname === '/ws' || pathname.endsWith('/ws')) {
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
-  } else {
+  if (pathname !== '/' && pathname !== '/ws' && !pathname.endsWith('/ws')) {
     socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
     socket.destroy();
+    return;
   }
+
+  const ip = getClientIp(req);
+  const currentForIp = wsIpCounts.get(ip) || 0;
+  if (wss.clients.size >= MAX_WS_TOTAL || currentForIp >= MAX_WS_PER_IP) {
+    socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    ws.clientIp = ip;
+    wsIpCounts.set(ip, (wsIpCounts.get(ip) || 0) + 1);
+    wss.emit('connection', ws, req);
+  });
 });
+
+function releaseWsSlot(ws) {
+  if (ws._ipReleased) return;
+  ws._ipReleased = true;
+  const ip = ws.clientIp;
+  if (!ip) return;
+  const next = (wsIpCounts.get(ip) || 1) - 1;
+  if (next <= 0) wsIpCounts.delete(ip);
+  else wsIpCounts.set(ip, next);
+}
 
 wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.roomCode = null;
   ws.playerId = null;
+  ws.msgCount = 0;
+  ws.msgResetAt = Date.now() + WS_MSG_WINDOW_MS;
   ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (data, isBinary) => {
     if (isBinary) return;
+
+    const now = Date.now();
+    if (now >= ws.msgResetAt) {
+      ws.msgCount = 1;
+      ws.msgResetAt = now + WS_MSG_WINDOW_MS;
+    } else {
+      ws.msgCount++;
+      if (ws.msgCount > WS_MSG_LIMIT) {
+        if (ws.msgCount === WS_MSG_LIMIT + 1) {
+          sendJson(ws, { type: 'error', message: 'Sending messages too fast. Slow down!' });
+        }
+        return;
+      }
+    }
+
     let msg;
     try {
       msg = JSON.parse(data.toString('utf8'));
@@ -1329,14 +1541,21 @@ wss.on('connection', (ws) => {
     }
   });
 
-  ws.on('close', () => leaveCurrentRoom(ws, false));
-  ws.on('error', () => leaveCurrentRoom(ws, false));
+  ws.on('close', () => {
+    leaveCurrentRoom(ws, false);
+    releaseWsSlot(ws);
+  });
+  ws.on('error', () => {
+    leaveCurrentRoom(ws, false);
+    releaseWsSlot(ws);
+  });
 });
 
 const heartbeatInterval = setInterval(() => {
   for (const ws of wss.clients) {
     if (ws.isAlive === false) {
       leaveCurrentRoom(ws, false);
+      releaseWsSlot(ws);
       ws.terminate();
       continue;
     }
@@ -1346,18 +1565,22 @@ const heartbeatInterval = setInterval(() => {
 }, HEARTBEAT_MS);
 
 const sweepInterval = setInterval(() => {
-  const cutoff = Date.now() - STALE_ROOM_MS;
+  const now = Date.now();
+  const cutoff = now - STALE_ROOM_MS;
   for (const [code, room] of rooms.entries()) {
     if (room.players.size === 0 || room.lastActivity < cutoff) {
       clearRoomTimers(room);
       for (const p of room.players.values()) {
         p.ws.roomCode = null;
         p.ws.playerId = null;
+        releaseWsSlot(p.ws);
         p.ws.terminate();
       }
       rooms.delete(code);
     }
   }
+  pruneRateMap(fetchRateMap, now);
+  pruneRateMap(roomCreateRateMap, now);
 }, SWEEP_MS);
 
 function shutdown() {
@@ -1370,7 +1593,13 @@ function shutdown() {
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection:', err);
+});
 
 server.listen(PORT, HOST, () => {
-  console.log(`SharaArt (شەڕە ئاڕت) v3 server listening on http://${HOST}:${PORT} (${PAINTING_COUNT} paintings, ${WORDS.length} words)`);
+  console.log(`SharaArt (شەڕە ئاڕت) v${APP_VERSION} listening on http://${HOST}:${PORT} (${PAINTING_COUNT} paintings, ${WORDS.length} words, cache=${staticCache.size}, trustProxy=${TRUST_PROXY})`);
 });

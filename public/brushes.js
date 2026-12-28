@@ -2,16 +2,17 @@
   'use strict';
 
   /**
-   * SharaArt v3 Procedural Textured Brush Engine
+   * SharaArt v4 Procedural Textured Brush Engine
    * Supports:
    * - pixel      : Classic crisp opaque circular stamp (Copy & Word modes)
-   * - oil        : Impasto multi-bristle ridges + wet-on-wet pigment blending
-   * - watercolor : Translucent grain-modulated wash + pigment edge pooling
-   * - acrylic    : Bold dense coverage with bristled tooth edge
-   * - chalk      : Dry-media paper-tooth pastel texture
+   * - oil        : Impasto multi-bristle ridges + stable strokePhase + wet-on-wet pigment blending
+   * - watercolor : Smooth translucent wet wash with strokeMask preventing drag over-darkening + pooling rim
+   * - acrylic    : Bold opaque coverage with subtle canvas-weave tooth & bristled outer edge
+   * - chalk      : Dry-media paper-tooth pastel texture locked to canvas coordinates
    */
 
-  const LUT_SIZE = 160;
+  const LUT_SIZE = 256;
+  const LUT_MASK = LUT_SIZE - 1;
   const PAPER_LUT = new Float32Array(LUT_SIZE * LUT_SIZE);
   const FINE_LUT = new Float32Array(LUT_SIZE * LUT_SIZE);
 
@@ -28,11 +29,25 @@
         const vert = Math.cos(x * 1.38) * 0.14;
         const woven = Math.sin((x + y) * 0.55) * 0.08;
         const n = rand();
-        PAPER_LUT[y * LUT_SIZE + x] = Math.max(0, Math.min(1, 0.5 + horiz + vert + woven + (n - 0.5) * 0.65));
-        FINE_LUT[y * LUT_SIZE + x] = rand();
+        PAPER_LUT[(y << 8) | x] = Math.max(0, Math.min(1, 0.5 + horiz + vert + woven + (n - 0.5) * 0.65));
+        FINE_LUT[(y << 8) | x] = rand();
       }
     }
   })();
+
+  let internalMask = null;
+  let internalMaskSize = 0;
+
+  function beginStroke(size) {
+    const needed = size * size;
+    if (!internalMask || internalMaskSize !== needed) {
+      internalMask = new Uint8Array(needed);
+      internalMaskSize = needed;
+    } else {
+      internalMask.fill(0);
+    }
+    return internalMask;
+  }
 
   function blendPixel(data, idx, sr, sg, sb, srcAlpha) {
     if (srcAlpha <= 0.002) return;
@@ -55,7 +70,21 @@
     data[idx + 3] = Math.max(0, Math.min(255, (outA * 255) | 0));
   }
 
-  function stampBrush({ data, size, cx, cy, dx = 1, dy = 0, radius, rgb, opacity = 1, style = 'pixel', seed = 0 }) {
+  function stampBrush({
+    data,
+    size,
+    cx,
+    cy,
+    dx = 1,
+    dy = 0,
+    radius,
+    rgb,
+    opacity = 1,
+    style = 'pixel',
+    seed = 0,
+    strokePhase = 0,
+    strokeMask = null,
+  }) {
     const r = Math.max(1, radius);
     const r2 = r * r + r * 0.25;
     const cr = rgb[0];
@@ -86,12 +115,13 @@
     const len = Math.hypot(dx, dy);
     const nx = len > 0.1 ? -dy / len : 0;
     const ny = len > 0.1 ? dx / len : 1;
+    const mask = strokeMask || (style === 'watercolor' ? (internalMaskSize === size * size ? internalMask : null) : null);
 
     for (let oy = -r; oy <= r; oy++) {
       const py = cy + oy;
       if (py < 0 || py >= size) continue;
       const row = py * size;
-      const lutRow = (py % LUT_SIZE) * LUT_SIZE;
+      const lutRow = (py & LUT_MASK) << 8;
 
       for (let ox = -r; ox <= r; ox++) {
         const d2 = ox * ox + oy * oy;
@@ -100,61 +130,73 @@
         if (px < 0 || px >= size) continue;
 
         const distNorm = Math.sqrt(d2) / Math.max(1, r);
-        const idx = (row + px) * 4;
-        const lutIdx = lutRow + (px % LUT_SIZE);
+        const pIdx = row + px;
+        const idx = pIdx * 4;
+        const lutIdx = lutRow | (px & LUT_MASK);
         const tooth = PAPER_LUT[lutIdx];
-        const grain = FINE_LUT[(lutIdx + seed * 31) % (LUT_SIZE * LUT_SIZE)];
+        // Locked coordinate grain for chalk/acrylic; lightly shifted grain for oil variation
+        const staticGrain = FINE_LUT[lutIdx];
 
         if (style === 'oil') {
-          // Multi-bristle directional ridges + wet-on-wet pigment pickup
           const across = ox * nx + oy * ny;
-          const bristleWave = Math.sin(across * 1.9 + (seed % 7) * 0.4);
-          if (distNorm > 0.72 && bristleWave < -0.25 && grain < 0.55) continue;
+          const bristleWave = Math.sin(across * 1.8 + strokePhase);
+          const oilGrain = FINE_LUT[(lutIdx + (seed & 127) * 19) & 65535];
+          if (distNorm > 0.72 && bristleWave < -0.25 && oilGrain < 0.5) continue;
 
-          const ridge = bristleWave * 15 + (tooth - 0.5) * 10;
+          const ridge = bristleWave * 16 + (tooth - 0.5) * 10;
           let sr = cr + ridge;
           let sg = cg + ridge;
           let sb = cb + ridge;
 
-          // Pick up 22% of existing paint underneath for rich wet blending
-          if (data[idx + 3] >= 120) {
-            sr = sr * 0.78 + data[idx] * 0.22;
-            sg = sg * 0.78 + data[idx + 1] * 0.22;
-            sb = sb * 0.78 + data[idx + 2] * 0.22;
+          // Rich wet-on-wet pigment blending (24% pickup of underlying paint)
+          if (data[idx + 3] >= 100) {
+            sr = sr * 0.76 + data[idx] * 0.24;
+            sg = sg * 0.76 + data[idx + 1] * 0.24;
+            sb = sb * 0.76 + data[idx + 2] * 0.24;
           }
 
-          const alpha = op * (distNorm < 0.8 ? 0.94 : 0.72 * (1 - (distNorm - 0.8) / 0.25));
+          const alpha = op * (distNorm < 0.8 ? 0.94 : 0.74 * (1 - (distNorm - 0.8) / 0.25));
           blendPixel(data, idx, sr, sg, sb, Math.max(0, alpha));
         } else if (style === 'watercolor') {
-          // Translucent feathered wash with darker pigment pooling ring at edge
-          const isRim = distNorm >= 0.76;
-          const edgeFade = distNorm < 0.84 ? 1 : Math.max(0, 1 - (distNorm - 0.84) / 0.2);
-          const wash = op * (isRim ? 0.34 : 0.20) * (0.55 + tooth * 0.75) * edgeFade;
-          if (wash <= 0.015) continue;
+          // Smooth luminous translucent wash with edge pooling ring & per-stroke cap
+          const isRim = distNorm >= 0.74;
+          const edgeFade = distNorm < 0.86 ? 1 : Math.max(0, 1 - (distNorm - 0.86) / 0.18);
+          const targetAlpha = op * (isRim ? 0.42 : 0.28) * (0.68 + tooth * 0.52) * edgeFade;
+          if (targetAlpha <= 0.015) continue;
 
-          // Slight cool darkening around wet rim to mimic pigment drying ring
-          const shade = isRim ? -18 : (tooth - 0.5) * 8;
-          blendPixel(data, idx, cr + shade, cg + shade, cb + shade, Math.min(0.65, wash));
+          let deltaAlpha = targetAlpha;
+          if (mask) {
+            const targetByte = Math.min(255, Math.round(targetAlpha * 255));
+            const prevByte = mask[pIdx];
+            if (targetByte <= prevByte) continue;
+            // Apply only the incremental alpha needed to reach targetByte smoothly
+            const prevA = prevByte / 255;
+            deltaAlpha = Math.max(0, (targetAlpha - prevA) / Math.max(0.05, 1 - prevA));
+            mask[pIdx] = targetByte;
+          }
+
+          const shade = isRim ? -16 : (tooth - 0.5) * 9;
+          blendPixel(data, idx, cr + shade, cg + shade, cb + shade, Math.min(0.62, deltaAlpha));
         } else if (style === 'acrylic') {
-          // Bold opaque body with bristled edge tooth
-          if (distNorm > 0.75 && grain * (1.25 - distNorm) < 0.26) continue;
-          const sheen = (tooth - 0.5) * 9;
+          // Bold opaque body with subtle canvas-weave tooth & bristled outer edge
+          if (distNorm > 0.76 && staticGrain * (1.25 - distNorm) < 0.25) continue;
+          const sheen = (tooth - 0.5) * 10;
           const alpha = op * (distNorm < 0.86 ? 0.96 : 0.78);
           blendPixel(data, idx, cr + sheen, cg + sheen, cb + sheen, alpha);
         } else if (style === 'chalk') {
-          // Rough dry pastel texture tied to paper tooth LUT
-          const falloff = 1 - distNorm * 0.55;
-          const threshold = 0.24 + distNorm * 0.36;
-          if (tooth * 0.75 + grain * 0.25 < threshold) continue;
-          const lift = 10 + (1 - tooth) * 14;
-          const alpha = op * (0.38 + tooth * 0.42) * falloff;
+          // Rough dry pastel texture strictly locked to canvas paper coordinates
+          const falloff = 1 - distNorm * 0.52;
+          const threshold = 0.22 + distNorm * 0.36;
+          if (tooth * 0.74 + staticGrain * 0.26 < threshold) continue;
+          const lift = 9 + (1 - tooth) * 14;
+          const alpha = op * (0.4 + tooth * 0.4) * falloff;
           blendPixel(data, idx, cr + lift, cg + lift, cb + lift, Math.min(0.88, alpha));
         }
       }
     }
   }
 
-  const api = { stampBrush };
+  const api = { stampBrush, beginStroke };
   if (typeof window !== 'undefined') window.SHARA_BRUSHES = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

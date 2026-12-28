@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800;900&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css">
-  <script src="./paintings.js" defer></script>
-  <script src="./grader.js" defer></script>
-  <script src="./brushes.js" defer></script>
-  <script src="./game.js" defer></script>
+  <link rel="stylesheet" href="./style.css?v=4">
+  <script src="./paintings.js?v=4" defer></script>
+  <script src="./grader.js?v=4" defer></script>
+  <script src="./brushes.js?v=4" defer></script>
+  <script src="./game.js?v=4" defer></script>
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -33,9 +33,12 @@
           </svg>
           <span class="brand-mini-text" data-i18n="brand">SharaArt</span>
         </div>
-        <div class="lang-switch" role="group" aria-label="Language">
-          <button type="button" class="lang-btn active" data-lang="en">EN</button>
-          <button type="button" class="lang-btn" data-lang="ku">کوردی</button>
+        <div class="modal-top-actions">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn active" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="ku">کوردی</button>
+          </div>
+          <button id="btn-close-name-modal" class="btn btn-small modal-close-btn hidden" type="button" aria-label="Close">×</button>
         </div>
       </div>
 
@@ -106,6 +109,15 @@
         <div id="solo-forgery-pane">
           <div class="pane-subhead">
             <span class="panel-note" data-i18n="soloGalleryNote">30 real museum paintings • Filtered to 5–6 colors</span>
+          </div>
+          <div class="gallery-filter-bar">
+            <input id="solo-gallery-search" type="search" data-i18n-placeholder="searchPaintings" placeholder="Search paintings..." aria-label="Search paintings">
+            <div id="solo-diff-filter" class="pill-group diff-pills" role="group" aria-label="Difficulty filter">
+              <button type="button" class="pill active" data-diff="all" data-i18n="diffAll">All (30)</button>
+              <button type="button" class="pill" data-diff="1" data-i18n="diffEasy">★</button>
+              <button type="button" class="pill" data-diff="2" data-i18n="diffMed">★★</button>
+              <button type="button" class="pill" data-diff="3" data-i18n="diffHard">★★★</button>
+            </div>
           </div>
           <div id="solo-gallery" class="gallery-grid" role="radiogroup" aria-label="Select a masterpiece"></div>
         </div>
@@ -416,7 +428,7 @@
         <div class="accuracy-top">
           <span class="accuracy-label" data-i18n="accuracyLabel">SCORE</span>
           <span id="accuracy-grade" class="grade-pill">--</span>
-          <span id="accuracy-value" class="accuracy-value">0.0%</span>
+          <span id="accuracy-value" class="accuracy-value">0.0</span>
         </div>
         <div class="accuracy-track">
           <div id="accuracy-fill" class="accuracy-fill"></div>
@@ -436,6 +448,7 @@
       </div>
 
       <div class="studio-actions">
+        <button id="btn-finish-early" class="btn btn-small btn-primary hidden" type="button" data-i18n="finishEarlyBtn" disabled>✓ Finish</button>
         <button id="btn-sound-game" class="btn btn-small btn-sound-sync" type="button">SFX</button>
         <button id="btn-quit-game" class="btn btn-small" type="button" data-i18n="quitBtn">Quit</button>
       </div>
@@ -448,8 +461,8 @@
       <div id="reference-easel" class="easel">
         <div class="frame museum-frame">
           <div class="canvas-stack">
-            <canvas id="target-canvas" width="160" height="160" aria-label="Reference image"></canvas>
-            <canvas id="target-grid" class="overlay-canvas" width="160" height="160"></canvas>
+            <canvas id="target-canvas" width="200" height="200" aria-label="Reference image"></canvas>
+            <canvas id="target-grid" class="overlay-canvas" width="200" height="200"></canvas>
           </div>
         </div>
         <div class="plaque">
@@ -461,9 +474,9 @@
       <div class="easel">
         <div class="frame studio-frame">
           <div id="paint-stack" class="canvas-stack paint-surface">
-            <canvas id="paint-canvas" width="160" height="160" aria-label="Your canvas"></canvas>
-            <canvas id="paint-grid" class="overlay-canvas" width="160" height="160"></canvas>
-            <canvas id="cursor-overlay" class="overlay-canvas cursor-canvas" width="160" height="160"></canvas>
+            <canvas id="paint-canvas" width="200" height="200" aria-label="Your canvas"></canvas>
+            <canvas id="paint-grid" class="overlay-canvas" width="200" height="200"></canvas>
+            <canvas id="cursor-overlay" class="overlay-canvas cursor-canvas" width="200" height="200"></canvas>
           </div>
         </div>
         <div id="canvas-hint" class="canvas-hint">Recreate the original • Drag to paint</div>
@@ -479,7 +492,7 @@
         </div>
         <div class="plaque opponent-plaque">
           <strong id="opponent-name">Opponent</strong>
-          <span id="opponent-score" class="keys-ltr">0.0%</span>
+          <span id="opponent-score" class="keys-ltr">0.0</span>
         </div>
       </div>
 
@@ -545,10 +558,10 @@
         <div id="studio-size-btns" class="size-btns">
           <button type="button" class="size-btn" data-radius="2">2</button>
           <button type="button" class="size-btn active" data-radius="5">5</button>
-          <button type="button" class="size-btn" data-radius="9">9</button>
-          <button type="button" class="size-btn" data-radius="14">14</button>
-          <button type="button" class="size-btn" data-radius="20">20</button>
-          <button type="button" class="size-btn" data-radius="26">26</button>
+          <button type="button" class="size-btn" data-radius="10">10</button>
+          <button type="button" class="size-btn" data-radius="16">16</button>
+          <button type="button" class="size-btn" data-radius="24">24</button>
+          <button type="button" class="size-btn" data-radius="32">32</button>
         </div>
       </div>
 
@@ -558,7 +571,7 @@
         <span id="opacity-val" class="keys-ltr opacity-val">95%</span>
       </div>
 
-      <button id="btn-grid-custom" class="btn btn-small" type="button">Grid <kbd>G</kbd></button>
+      <button id="btn-grid-custom" class="btn btn-small" type="button"><span id="grid-custom-label" data-i18n="gridWord">Grid</span> <kbd>G</kbd></button>
     </footer>
   </section>
 
@@ -614,14 +627,14 @@
       <div class="comparison-pair">
         <div class="result-card">
           <div class="frame museum-frame">
-            <img id="result-orig-img" class="pixel-img" width="160" height="160" alt="Original image">
+            <img id="result-orig-img" class="pixel-img" width="200" height="200" alt="Original image">
           </div>
           <div class="plaque"><strong data-i18n="originalLabel">Original</strong><span id="result-orig-caption">Museum Piece</span></div>
         </div>
 
         <div class="result-card">
           <div class="frame studio-frame">
-            <img id="result-player-img" class="pixel-img" width="160" height="160" alt="Your artwork">
+            <img id="result-player-img" class="pixel-img" width="200" height="200" alt="Your artwork">
           </div>
           <div class="plaque"><strong data-i18n="yourArtLabel">Your Artwork</strong><span id="result-player-caption">Fresh Paint</span></div>
         </div>
@@ -658,7 +671,7 @@
         </div>
         <div class="result-card">
           <div class="frame museum-frame">
-            <img id="sw-player-img" class="pixel-img" width="160" height="160" alt="Your word drawing">
+            <img id="sw-player-img" class="pixel-img" width="200" height="200" alt="Your word drawing">
           </div>
           <div class="plaque"><strong id="sw-artist-name">Artist</strong><span id="sw-score-note">Creative Score</span></div>
         </div>
@@ -689,7 +702,7 @@
       <div id="multi-results-layout" class="multi-results-layout">
         <div id="multi-orig-card" class="result-card result-card-orig">
           <div class="frame museum-frame">
-            <img id="multi-orig-img" class="pixel-img" width="160" height="160" alt="Original image">
+            <img id="multi-orig-img" class="pixel-img" width="200" height="200" alt="Original image">
           </div>
           <div class="plaque"><strong data-i18n="originalLabel">Original</strong><span id="multi-orig-caption">Museum Piece</span></div>
         </div>

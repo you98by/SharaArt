@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const SIZE = 160;
+  const SIZE = 200;
 
   const FREE_PALETTE = [
     '#1b1b20',
@@ -39,14 +39,14 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1889,
-    "src": "./paintings/00.png",
+    "src": "./paintings/00.png?v=4",
     "palette": [
-      "#dbb70d",
-      "#172ba2",
-      "#9fb5c3",
-      "#505a12",
-      "#5e7c7d",
-      "#070817"
+      "#22272b",
+      "#2c4296",
+      "#4b6ead",
+      "#7293b6",
+      "#a4b9ab",
+      "#c8c25e"
     ],
     "difficulty": 2
   },
@@ -57,14 +57,14 @@
     "artist": "Da Vinci",
     "artistKu": "داڤینچی",
     "year": 1503,
-    "src": "./paintings/01.png",
+    "src": "./paintings/01.png?v=4",
     "palette": [
-      "#ffe46f",
-      "#000021",
-      "#ac5213",
-      "#455d52",
-      "#9ca868",
-      "#e5a920"
+      "#2e1b2d",
+      "#5a362a",
+      "#666b4b",
+      "#99682f",
+      "#b2b471",
+      "#e7c45d"
     ],
     "difficulty": 3
   },
@@ -75,14 +75,14 @@
     "artist": "Edvard Munch",
     "artistKu": "ئێدڤارد مونک",
     "year": 1893,
-    "src": "./paintings/02.png",
+    "src": "./paintings/02.png?v=4",
     "palette": [
-      "#d67807",
-      "#3a456a",
-      "#a09070",
-      "#8e3d2f",
-      "#6b6f52",
-      "#c26243"
+      "#484046",
+      "#83654e",
+      "#dd4818",
+      "#d46d31",
+      "#b98953",
+      "#db9530"
     ],
     "difficulty": 2
   },
@@ -93,14 +93,14 @@
     "artist": "Vermeer",
     "artistKu": "ڤیرمێر",
     "year": 1665,
-    "src": "./paintings/03.png",
+    "src": "./paintings/03.png?v=4",
     "palette": [
-      "#fffffc",
-      "#170900",
-      "#db664c",
-      "#2b76ac",
-      "#a7b2b3",
-      "#5f5a3e"
+      "#251d11",
+      "#3b4f60",
+      "#67563a",
+      "#bd9c6f",
+      "#9cb0bd",
+      "#ecd3b4"
     ],
     "difficulty": 2
   },
@@ -111,13 +111,14 @@
     "artist": "Hokusai",
     "artistKu": "هۆکوسای",
     "year": 1831,
-    "src": "./paintings/04.png",
+    "src": "./paintings/04.png?v=4",
     "palette": [
-      "#002049",
-      "#fffff3",
-      "#a48278",
-      "#2373ab",
-      "#ffcb8a"
+      "#112c51",
+      "#2f5375",
+      "#7e8280",
+      "#b8bdb4",
+      "#f6e0b6",
+      "#f2edd6"
     ],
     "difficulty": 3
   },
@@ -128,14 +129,14 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/05.png",
+    "src": "./paintings/05.png?v=4",
     "palette": [
-      "#213615",
-      "#fffc85",
-      "#bf8f00",
-      "#688c7e",
-      "#b4c956",
-      "#5c8818"
+      "#474a1a",
+      "#815508",
+      "#70861c",
+      "#b08d0d",
+      "#d7c946",
+      "#f5eb58"
     ],
     "difficulty": 2
   },
@@ -146,14 +147,14 @@
     "artist": "Gustav Klimt",
     "artistKu": "کلیمت",
     "year": 1908,
-    "src": "./paintings/06.png",
+    "src": "./paintings/06.png?v=4",
     "palette": [
-      "#21170b",
-      "#d6c79b",
-      "#d3501c",
-      "#555fb2",
-      "#619831",
-      "#f3c72a"
+      "#302618",
+      "#8e72a8",
+      "#9d7d2c",
+      "#93ad4e",
+      "#bfb283",
+      "#dec240"
     ],
     "difficulty": 3
   },
@@ -164,13 +165,13 @@
     "artist": "Mondrian",
     "artistKu": "مۆندریان",
     "year": 1930,
-    "src": "./paintings/07.png",
+    "src": "./paintings/07.png?v=4",
     "palette": [
-      "#000000",
-      "#ffffff",
-      "#fe3933",
-      "#0060bc",
-      "#ffe74f"
+      "#271f1e",
+      "#085ea3",
+      "#e8271e",
+      "#ead463",
+      "#e5e1de"
     ],
     "difficulty": 1
   },
@@ -181,14 +182,14 @@
     "artist": "Claude Monet",
     "artistKu": "مۆنێ",
     "year": 1872,
-    "src": "./paintings/08.png",
+    "src": "./paintings/08.png?v=4",
     "palette": [
-      "#01120e",
-      "#b99478",
-      "#3d6864",
-      "#dc3f25",
-      "#83512b",
-      "#73937e"
+      "#3f6a4c",
+      "#817d4f",
+      "#c67035",
+      "#6f9187",
+      "#88a36d",
+      "#c29361"
     ],
     "difficulty": 2
   },
@@ -199,14 +200,14 @@
     "artist": "Claude Monet",
     "artistKu": "مۆنێ",
     "year": 1899,
-    "src": "./paintings/09.png",
+    "src": "./paintings/09.png?v=4",
     "palette": [
-      "#d1e5c5",
-      "#190e09",
-      "#9f8333",
-      "#658eb2",
-      "#405359",
-      "#bfcc6a"
+      "#2f302a",
+      "#4a6546",
+      "#6b8c50",
+      "#748893",
+      "#7f9a81",
+      "#aabd7d"
     ],
     "difficulty": 2
   },
@@ -217,14 +218,14 @@
     "artist": "Botticelli",
     "artistKu": "بۆتیچێلی",
     "year": 1485,
-    "src": "./paintings/10.png",
+    "src": "./paintings/10.png?v=4",
     "palette": [
-      "#080400",
-      "#fffddc",
-      "#e58200",
-      "#7aa28c",
-      "#8e180a",
-      "#ffdc5e"
+      "#322b17",
+      "#885328",
+      "#7d7e59",
+      "#c1893b",
+      "#dab672",
+      "#dad4ac"
     ],
     "difficulty": 3
   },
@@ -235,14 +236,14 @@
     "artist": "Grant Wood",
     "artistKu": "گرانت وود",
     "year": 1930,
-    "src": "./paintings/11.png",
+    "src": "./paintings/11.png?v=4",
     "palette": [
-      "#e0efce",
-      "#000100",
-      "#af672f",
-      "#3a563f",
-      "#edb56a",
-      "#8c947f"
+      "#171918",
+      "#392711",
+      "#6c5e43",
+      "#998458",
+      "#d7b479",
+      "#dbdfb1"
     ],
     "difficulty": 2
   },
@@ -253,13 +254,14 @@
     "artist": "Friedrich",
     "artistKu": "فریدریش",
     "year": 1818,
-    "src": "./paintings/12.png",
+    "src": "./paintings/12.png?v=4",
     "palette": [
-      "#000000",
-      "#dee1f7",
-      "#947b4f",
-      "#2c455a",
-      "#90a6ba"
+      "#131116",
+      "#26272d",
+      "#55565a",
+      "#828f9d",
+      "#b4bac6",
+      "#d6dae8"
     ],
     "difficulty": 2
   },
@@ -270,14 +272,14 @@
     "artist": "Seurat",
     "artistKu": "سێورا",
     "year": 1886,
-    "src": "./paintings/13.png",
+    "src": "./paintings/13.png?v=4",
     "palette": [
-      "#efe8d9",
-      "#15111c",
-      "#b3a218",
-      "#5187c5",
-      "#7b425e",
-      "#da888c"
+      "#283932",
+      "#5e526b",
+      "#577251",
+      "#a76755",
+      "#c4bb53",
+      "#c3bcb1"
     ],
     "difficulty": 3
   },
@@ -288,14 +290,14 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/14.png",
+    "src": "./paintings/14.png?v=4",
     "palette": [
-      "#dccd43",
-      "#0f0e0b",
-      "#3e7dad",
-      "#955700",
-      "#0d267a",
-      "#918566"
+      "#1d253c",
+      "#0d53b6",
+      "#5c6846",
+      "#447296",
+      "#a5822f",
+      "#c8ae20"
     ],
     "difficulty": 2
   },
@@ -306,13 +308,14 @@
     "artist": "Michelangelo",
     "artistKu": "میکێلانجێلۆ",
     "year": 1512,
-    "src": "./paintings/15.png",
+    "src": "./paintings/15.png?v=4",
     "palette": [
-      "#340000",
-      "#ffffe4",
-      "#de8337",
-      "#4e7f4a",
-      "#a6aaa6"
+      "#442010",
+      "#534726",
+      "#7c5728",
+      "#b28a53",
+      "#a59381",
+      "#e4d8bc"
     ],
     "difficulty": 3
   },
@@ -323,14 +326,14 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/16.png",
+    "src": "./paintings/16.png?v=4",
     "palette": [
-      "#0b1d0d",
-      "#bec7a7",
-      "#b27200",
-      "#4e6e78",
-      "#781600",
-      "#b0b746"
+      "#394521",
+      "#a64102",
+      "#b07b24",
+      "#cf9002",
+      "#bbb828",
+      "#b3c3a9"
     ],
     "difficulty": 2
   },
@@ -341,14 +344,14 @@
     "artist": "Fragonard",
     "artistKu": "فراگۆنارد",
     "year": 1767,
-    "src": "./paintings/17.png",
+    "src": "./paintings/17.png?v=4",
     "palette": [
-      "#ced193",
-      "#18131c",
-      "#a95238",
-      "#547f79",
-      "#544d31",
-      "#a29c60"
+      "#313036",
+      "#50554c",
+      "#6f7760",
+      "#b47754",
+      "#91a580",
+      "#d0cb9d"
     ],
     "difficulty": 3
   },
@@ -359,14 +362,14 @@
     "artist": "Delacroix",
     "artistKu": "دێلاکروا",
     "year": 1830,
-    "src": "./paintings/18.png",
+    "src": "./paintings/18.png?v=4",
     "palette": [
-      "#f0efc9",
-      "#000000",
-      "#b6563e",
-      "#34505f",
-      "#e1c755",
-      "#80949a"
+      "#26271d",
+      "#554929",
+      "#ad503b",
+      "#8d7b50",
+      "#8f9082",
+      "#cdc3a2"
     ],
     "difficulty": 3
   },
@@ -377,14 +380,14 @@
     "artist": "Turner",
     "artistKu": "تێرنەر",
     "year": 1839,
-    "src": "./paintings/19.png",
+    "src": "./paintings/19.png?v=4",
     "palette": [
-      "#27110e",
-      "#b9b9aa",
-      "#aa6e19",
-      "#545f75",
-      "#bda856",
-      "#743105"
+      "#4f2a17",
+      "#8a672d",
+      "#aa6719",
+      "#898783",
+      "#c8a456",
+      "#bda780"
     ],
     "difficulty": 2
   },
@@ -395,14 +398,14 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1889,
-    "src": "./paintings/20.png",
+    "src": "./paintings/20.png?v=4",
     "palette": [
-      "#d7e9cf",
-      "#0a1a1c",
-      "#cb5d32",
-      "#437d93",
-      "#7a0e04",
-      "#f2c052"
+      "#192a2f",
+      "#44281f",
+      "#214a41",
+      "#a34d23",
+      "#776440",
+      "#d7b176"
     ],
     "difficulty": 2
   },
@@ -413,14 +416,14 @@
     "artist": "Vermeer",
     "artistKu": "ڤیرمێر",
     "year": 1658,
-    "src": "./paintings/21.png",
+    "src": "./paintings/21.png?v=4",
     "palette": [
-      "#fff9df",
-      "#000000",
-      "#367fc2",
-      "#cc7638",
-      "#485943",
-      "#f9db68"
+      "#1d1e20",
+      "#142c4e",
+      "#594027",
+      "#9e896e",
+      "#cfab6d",
+      "#e4ddc8"
     ],
     "difficulty": 2
   },
@@ -431,14 +434,14 @@
     "artist": "Rembrandt",
     "artistKu": "ڕێمبرانت",
     "year": 1642,
-    "src": "./paintings/22.png",
+    "src": "./paintings/22.png?v=4",
     "palette": [
-      "#c9c08d",
-      "#000000",
-      "#905a15",
-      "#3e3a2d",
-      "#988760",
-      "#6d2a07"
+      "#291e12",
+      "#443117",
+      "#5e4825",
+      "#805526",
+      "#9c8052",
+      "#d2be8b"
     ],
     "difficulty": 3
   },
@@ -449,14 +452,14 @@
     "artist": "Da Vinci",
     "artistKu": "داڤینچی",
     "year": 1498,
-    "src": "./paintings/23.png",
+    "src": "./paintings/23.png?v=4",
     "palette": [
-      "#fffffd",
-      "#1e0a00",
-      "#d47b49",
-      "#81a3cf",
-      "#465c66",
-      "#e6cc99"
+      "#423220",
+      "#705e43",
+      "#94673b",
+      "#878a86",
+      "#b59e7a",
+      "#d9d3c0"
     ],
     "difficulty": 3
   },
@@ -467,14 +470,14 @@
     "artist": "Raphael",
     "artistKu": "ڕافائێل",
     "year": 1511,
-    "src": "./paintings/24.png",
+    "src": "./paintings/24.png?v=4",
     "palette": [
-      "#000000",
-      "#fffffa",
-      "#d4861f",
-      "#7d8abc",
-      "#575342",
-      "#ffc188"
+      "#382415",
+      "#75471c",
+      "#847151",
+      "#c68e52",
+      "#b0a07f",
+      "#e1d6b1"
     ],
     "difficulty": 3
   },
@@ -485,14 +488,14 @@
     "artist": "Rousseau",
     "artistKu": "ڕووسۆ",
     "year": 1897,
-    "src": "./paintings/25.png",
+    "src": "./paintings/25.png?v=4",
     "palette": [
-      "#eff9f0",
-      "#050303",
-      "#2391bc",
-      "#dc6a3a",
-      "#9fc68b",
-      "#4c6a40"
+      "#2d261c",
+      "#76674a",
+      "#2d7499",
+      "#bb885f",
+      "#52a7c9",
+      "#baba9d"
     ],
     "difficulty": 2
   },
@@ -503,13 +506,14 @@
     "artist": "Whistler",
     "artistKu": "ویسلەر",
     "year": 1871,
-    "src": "./paintings/26.png",
+    "src": "./paintings/26.png?v=4",
     "palette": [
-      "#eae4de",
-      "#0c0c00",
-      "#a87c41",
-      "#474b42",
-      "#aca9a0"
+      "#1d1b10",
+      "#464536",
+      "#6c643e",
+      "#959480",
+      "#c3b596",
+      "#e7e3dc"
     ],
     "difficulty": 1
   },
@@ -520,14 +524,14 @@
     "artist": "Cézanne",
     "artistKu": "سێزان",
     "year": 1895,
-    "src": "./paintings/27.png",
+    "src": "./paintings/27.png?v=4",
     "palette": [
-      "#ded699",
-      "#040402",
-      "#c64b00",
-      "#524d5b",
-      "#a7994b",
-      "#691d00"
+      "#312422",
+      "#5a3720",
+      "#8b4009",
+      "#977448",
+      "#c86911",
+      "#cead5d"
     ],
     "difficulty": 2
   },
@@ -538,14 +542,14 @@
     "artist": "Millet",
     "artistKu": "مییێ",
     "year": 1857,
-    "src": "./paintings/28.png",
+    "src": "./paintings/28.png?v=4",
     "palette": [
-      "#f7e3bf",
-      "#05000f",
-      "#a7673f",
-      "#3c4754",
-      "#aea694",
-      "#698377"
+      "#1a141d",
+      "#382c27",
+      "#5d4d37",
+      "#8b774c",
+      "#b2a172",
+      "#e0d1bb"
     ],
     "difficulty": 2
   },
@@ -556,13 +560,13 @@
     "artist": "Hokusai",
     "artistKu": "هۆکوسای",
     "year": 1831,
-    "src": "./paintings/29.png",
+    "src": "./paintings/29.png?v=4",
     "palette": [
-      "#fffedc",
-      "#1a0200",
-      "#e05e3e",
-      "#2f60bb",
-      "#9baf94"
+      "#061665",
+      "#4d5346",
+      "#2d5690",
+      "#a92f19",
+      "#dfe3d2"
     ],
     "difficulty": 1
   }
