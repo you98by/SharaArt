@@ -4,13 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SharaArt — شەڕە ئاڕت | Speed-Painting Studio</title>
-  <meta name="description" content="SharaArt (شەڕە ئاڕت) — Fast, playful multiplayer and single-player speed-painting and Draw the Word game in English and Kurdish.">
+  <meta name="description" content="SharaArt (شەڕە ئاڕت) — 30 real filtered masterpieces, 1v1 Live Peek or Blind duels, Draw the Word voting, and Custom Image Studio with Oil, Watercolor, Acrylic & Chalk brushes.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235c3d28'/%3E%3Cpath d='M16 5C9.5 5 5 9.8 5 15.8c0 5.4 4.2 10.2 9.9 10.2 1.8 0 2.9-1.1 2.9-2.5 0-.8-.4-1.5-.4-2.1 0-1.1.9-1.9 2.2-1.9h2.2c3 0 5.2-2.2 5.2-5.1C27 9.1 22.1 5 16 5z' fill='%23f6e8c8'/%3E%3Ccircle cx='10.5' cy='14' r='2.3' fill='%23d9322a'/%3E%3Ccircle cx='14.5' cy='9.8' r='2.3' fill='%23f5cb2f'/%3E%3Ccircle cx='20.5' cy='11' r='2.3' fill='%233ea647'/%3E%3Ccircle cx='22.2' cy='16' r='2.2' fill='%232752b5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800;900&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="./paintings.js" defer></script>
+  <script src="./grader.js" defer></script>
+  <script src="./brushes.js" defer></script>
   <script src="./game.js" defer></script>
 </head>
 <body>
@@ -45,7 +47,7 @@
           <label for="welcome-name-input" data-i18n="artistNameLabel">Artist Name</label>
           <div class="name-input-row">
             <input id="welcome-name-input" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, NMA" autocomplete="nickname">
-            <button id="btn-random-name" class="btn btn-small" type="button" title="Random name" data-i18n="randomBtn">Random</button>
+            <button id="btn-random-name" class="btn btn-small" type="button" data-i18n="randomBtn">Random</button>
           </div>
           <p id="nma-preview-note" class="nma-hint hidden" data-i18n="nmaUnlocked">Royal Purple Studio unlocked for NMA!</p>
         </div>
@@ -69,7 +71,7 @@
           </svg>
           <div>
             <h1 data-i18n="brand">SharaArt</h1>
-            <p class="subtitle" data-i18n="tagline">Speed-painting battles &amp; Draw the Word studio</p>
+            <p class="subtitle" data-i18n="tagline">30 real masterpieces, 1v1 duels &amp; textured Studio</p>
           </div>
         </div>
       </div>
@@ -83,8 +85,8 @@
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="ku">کوردی</button>
         </div>
-        <span id="ws-status" class="status-badge" title="Multiplayer server connection" data-i18n="statusOffline">Offline</span>
-        <button id="btn-sound" class="btn btn-small btn-sound-sync" type="button" aria-label="Toggle sound effects">SFX: ON</button>
+        <span id="ws-status" class="status-badge" data-i18n="statusOffline">Offline</span>
+        <button id="btn-sound" class="btn btn-small btn-sound-sync" type="button">SFX: ON</button>
       </div>
     </header>
 
@@ -93,16 +95,17 @@
       <div class="panel panel-solo">
         <div class="panel-head">
           <h2 data-i18n="soloTitle">Solo Studio</h2>
-          <div id="solo-mode-tabs" class="mode-tabs" role="tablist" aria-label="Solo game mode">
-            <button type="button" class="mode-tab active" data-mode="forgery" role="tab" aria-selected="true" data-i18n="modeForgery">Masterpiece Copy</button>
-            <button type="button" class="mode-tab" data-mode="word" role="tab" aria-selected="false" data-i18n="modeWord">Draw the Word</button>
+          <div id="solo-mode-tabs" class="mode-tabs" role="tablist">
+            <button type="button" class="mode-tab active" data-mode="forgery" role="tab" data-i18n="modeForgery">Masterpiece Copy</button>
+            <button type="button" class="mode-tab" data-mode="word" role="tab" data-i18n="modeWord">Draw the Word</button>
+            <button type="button" class="mode-tab" data-mode="custom" role="tab" data-i18n="modeCustom">Custom Studio</button>
           </div>
         </div>
 
-        <!-- Solo Forgery Gallery -->
+        <!-- Solo Forgery Gallery (30 real paintings) -->
         <div id="solo-forgery-pane">
           <div class="pane-subhead">
-            <span class="panel-note" data-i18n="soloGalleryNote">16 painterly masterpieces &bull; Local best scores</span>
+            <span class="panel-note" data-i18n="soloGalleryNote">30 real museum paintings • Filtered to 5–6 colors</span>
           </div>
           <div id="solo-gallery" class="gallery-grid" role="radiogroup" aria-label="Select a masterpiece"></div>
         </div>
@@ -114,25 +117,65 @@
               <span class="word-hero-icon" aria-hidden="true">✏️</span>
               <div>
                 <h3 data-i18n="wordModeHeading">Draw the Word Challenge</h3>
-                <p data-i18n="wordModeDesc">Get a fun prompt like Duck or Pomegranate and paint it from imagination with 10 bright colors!</p>
+                <p data-i18n="wordModeDesc">154 fun prompts across 7 categories — from Duck &amp; Pomegranate to Erbil Citadel &amp; Flying Pig!</p>
               </div>
             </div>
             <span class="control-label" data-i18n="categoryLabel">Category</span>
             <div id="solo-word-cats" class="cat-grid">
-              <button type="button" class="cat-btn active" data-cat="all" data-i18n="catAll">All (64)</button>
+              <button type="button" class="cat-btn active" data-cat="all" data-i18n="catAll">All (154)</button>
               <button type="button" class="cat-btn" data-cat="animals" data-i18n="catAnimals">Animals</button>
               <button type="button" class="cat-btn" data-cat="food" data-i18n="catFood">Food</button>
               <button type="button" class="cat-btn" data-cat="objects" data-i18n="catObjects">Objects</button>
               <button type="button" class="cat-btn" data-cat="nature" data-i18n="catNature">Nature</button>
+              <button type="button" class="cat-btn" data-cat="fantasy" data-i18n="catFantasy">Fantasy</button>
+              <button type="button" class="cat-btn" data-cat="culture" data-i18n="catCulture">Culture</button>
+              <button type="button" class="cat-btn" data-cat="funny" data-i18n="catFunny">Funny</button>
             </div>
             <p class="word-mode-tip" data-i18n="soloWordTip">Download your finished drawing as a crisp PNG at the end!</p>
+          </div>
+        </div>
+
+        <!-- Solo Custom Studio (Upload / URL / Brush Style) -->
+        <div id="solo-custom-pane" class="hidden">
+          <div class="word-mode-card custom-setup-card">
+            <div class="custom-setup-grid">
+              <div class="custom-preview-box">
+                <img id="solo-custom-preview" class="pixel-img hidden" alt="Custom reference preview">
+                <span id="solo-custom-empty" class="custom-empty-text" data-i18n="noCustomImg">Upload an image, paste a URL, or pick a Random Classic!</span>
+              </div>
+              <div class="custom-inputs-col">
+                <h3 data-i18n="customHeading">Custom Image Studio</h3>
+                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!</p>
+                <div class="custom-btn-row">
+                  <label class="btn btn-small btn-primary file-btn">
+                    <span data-i18n="uploadBtn">Upload Image</span>
+                    <input id="solo-custom-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                  </label>
+                  <button id="btn-solo-custom-rand" class="btn btn-small" type="button" data-i18n="randomClassicBtn">Random Classic</button>
+                </div>
+                <div class="url-fetch-row">
+                  <input id="solo-custom-url" type="text" data-i18n-placeholder="urlPlaceholder" placeholder="https://... image link">
+                  <button id="btn-solo-fetch-url" class="btn btn-small btn-accent" type="button" data-i18n="loadUrlBtn">Load URL</button>
+                </div>
+                <div>
+                  <span class="control-label" data-i18n="styleLabel">Painting Style</span>
+                  <div id="solo-style-picker" class="style-grid">
+                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🛢️ Oil</button>
+                    <button type="button" class="style-btn" data-style="watercolor" data-i18n="styleWatercolor">💧 Watercolor</button>
+                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🎨 Acrylic</button>
+                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">🖍️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="random" data-i18n="styleRandom">🎲 Random</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="setup-bar">
           <div class="control-group">
             <span class="control-label" data-i18n="timerLabel">Timer</span>
-            <div class="pill-group" id="solo-timers" role="radiogroup" aria-label="Round duration">
+            <div class="pill-group" id="solo-timers" role="radiogroup">
               <button type="button" class="pill" data-duration="45">45s</button>
               <button type="button" class="pill active" data-duration="60">60s</button>
               <button type="button" class="pill" data-duration="90">90s</button>
@@ -140,7 +183,7 @@
             </div>
           </div>
 
-          <div class="control-group">
+          <div id="solo-modifiers-group" class="control-group">
             <span class="control-label" data-i18n="modifiersLabel">Modifiers</span>
             <div class="toggle-group">
               <label class="mod-toggle" for="solo-mod-tiny">
@@ -163,7 +206,7 @@
         <div class="panel panel-multi">
           <div class="panel-head">
             <h2 data-i18n="multiTitle">Online Multiplayer</h2>
-            <span class="panel-note" data-i18n="multiNote">Up to 8 artists</span>
+            <span class="panel-note" data-i18n="multiNote">1v1 Duel or up to 8</span>
           </div>
 
           <div class="form-field">
@@ -171,7 +214,10 @@
             <input id="input-name" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, NMA" autocomplete="nickname">
           </div>
 
-          <button id="btn-create-room" class="btn btn-accent btn-full" type="button" data-i18n="createRoom">Create Private Room</button>
+          <div class="create-btn-pair">
+            <button id="btn-create-duel" class="btn btn-primary btn-full" type="button" data-i18n="createDuel">⚔️ Create 1v1 Duel</button>
+            <button id="btn-create-room" class="btn btn-accent btn-full" type="button" data-i18n="createRoom">Create Party Room (8)</button>
+          </div>
 
           <div class="divider"><span data-i18n="orJoin">or join a friend</span></div>
 
@@ -185,10 +231,10 @@
           <h3 data-i18n="rulesTitle">Studio Rules &amp; Keys</h3>
           <ul class="key-list">
             <li><span class="keys-ltr"><kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd></span><span data-i18n="keyColors">Switch palette color</span></li>
-            <li><span class="keys-ltr"><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> / <kbd>[</kbd> <kbd>]</kbd></span><span data-i18n="keyBrushes">Medium, Big, Too Big</span></li>
-            <li><span class="keys-ltr"><kbd>G</kbd></span><span data-i18n="keyGrid">Grid assist (cooldown)</span></li>
+            <li><span class="keys-ltr"><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> / <kbd>[</kbd> <kbd>]</kbd></span><span data-i18n="keyBrushes">Brush sizes</span></li>
+            <li><span class="keys-ltr"><kbd>G</kbd> / <kbd>I</kbd></span><span data-i18n="keyGridEye">Grid / Eyedropper</span></li>
           </ul>
-          <p class="strict-line" data-i18n="strictRules">NO UNDO &bull; NO FILL &bull; NO ERASER</p>
+          <p class="strict-line" data-i18n="strictRules">NO UNDO • NO FILL • NO ERASER</p>
         </div>
       </div>
     </main>
@@ -229,20 +275,38 @@
         </div>
         <ul id="lobby-players" class="player-list"></ul>
         <p id="lobby-role-hint" class="role-hint">Waiting for host...</p>
+
+        <div class="duel-settings-box">
+          <div class="control-group">
+            <span class="control-label" data-i18n="formatLabel">Match Format</span>
+            <div class="pill-group full-pills" id="lobby-format-pills">
+              <button type="button" class="pill" data-duel="true" data-i18n="formatDuel">1v1 Duel</button>
+              <button type="button" class="pill active" data-duel="false" data-i18n="formatParty">Party (8)</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <span class="control-label" data-i18n="visibilityLabel">Opponent Canvas</span>
+            <div class="pill-group full-pills" id="lobby-reveal-pills">
+              <button type="button" class="pill active" data-reveal="true" data-i18n="revealLive">👀 Live Peek</button>
+              <button type="button" class="pill" data-reveal="false" data-i18n="revealBlind">🙈 Blind</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="panel lobby-setup-panel">
         <div class="panel-head">
           <h2 data-i18n="lobbySetupTitle">Exhibition Setup</h2>
-          <div id="lobby-mode-tabs" class="mode-tabs" role="tablist" aria-label="Multiplayer game mode">
+          <div id="lobby-mode-tabs" class="mode-tabs" role="tablist">
             <button type="button" class="mode-tab active" data-mode="forgery" role="tab" data-i18n="modeForgery">Masterpiece Copy</button>
             <button type="button" class="mode-tab" data-mode="word" role="tab" data-i18n="modeWord">Draw the Word</button>
+            <button type="button" class="mode-tab" data-mode="custom" role="tab" data-i18n="modeCustom">Custom Studio</button>
           </div>
         </div>
         <span id="lobby-setup-badge" class="panel-note pane-subhead-note">Host controls</span>
 
         <div id="lobby-forgery-pane">
-          <div id="lobby-gallery" class="gallery-grid gallery-grid-compact" role="radiogroup" aria-label="Lobby painting choice"></div>
+          <div id="lobby-gallery" class="gallery-grid gallery-grid-compact" role="radiogroup"></div>
         </div>
 
         <div id="lobby-word-pane" class="hidden">
@@ -256,15 +320,54 @@
             </div>
             <span class="control-label" data-i18n="categoryLabel">Category</span>
             <div id="lobby-word-cats" class="cat-grid">
-              <button type="button" class="cat-btn active" data-cat="all" data-i18n="catAll">All (64)</button>
+              <button type="button" class="cat-btn active" data-cat="all" data-i18n="catAll">All (154)</button>
               <button type="button" class="cat-btn" data-cat="animals" data-i18n="catAnimals">Animals</button>
               <button type="button" class="cat-btn" data-cat="food" data-i18n="catFood">Food</button>
               <button type="button" class="cat-btn" data-cat="objects" data-i18n="catObjects">Objects</button>
               <button type="button" class="cat-btn" data-cat="nature" data-i18n="catNature">Nature</button>
+              <button type="button" class="cat-btn" data-cat="fantasy" data-i18n="catFantasy">Fantasy</button>
+              <button type="button" class="cat-btn" data-cat="culture" data-i18n="catCulture">Culture</button>
+              <button type="button" class="cat-btn" data-cat="funny" data-i18n="catFunny">Funny</button>
             </div>
             <div class="form-field custom-word-field">
               <label for="lobby-custom-word" data-i18n="customWordLabel">Optional Custom Word (Host)</label>
               <input id="lobby-custom-word" type="text" maxlength="28" data-i18n-placeholder="customWordPlaceholder" placeholder="Leave blank for random prompt...">
+            </div>
+          </div>
+        </div>
+
+        <div id="lobby-custom-pane" class="hidden">
+          <div class="word-mode-card custom-setup-card">
+            <div class="custom-setup-grid">
+              <div class="custom-preview-box">
+                <img id="lobby-custom-preview" class="pixel-img hidden" alt="Room custom image">
+                <span id="lobby-custom-empty" class="custom-empty-text" data-i18n="noCustomImg">Host: upload an image, paste a URL, or pick a Random Classic!</span>
+              </div>
+              <div class="custom-inputs-col">
+                <h3 data-i18n="lobbyCustomHeading">Custom Image Duel</h3>
+                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!</p>
+                <div class="custom-btn-row">
+                  <label class="btn btn-small btn-primary file-btn" id="lobby-upload-label">
+                    <span data-i18n="uploadBtn">Upload Image</span>
+                    <input id="lobby-custom-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                  </label>
+                  <button id="btn-lobby-custom-rand" class="btn btn-small" type="button" data-i18n="randomClassicBtn">Random Classic</button>
+                </div>
+                <div class="url-fetch-row">
+                  <input id="lobby-custom-url" type="text" data-i18n-placeholder="urlPlaceholder" placeholder="https://... image link">
+                  <button id="btn-lobby-fetch-url" class="btn btn-small btn-accent" type="button" data-i18n="loadUrlBtn">Load URL</button>
+                </div>
+                <div>
+                  <span class="control-label" data-i18n="styleLabel">Painting Style</span>
+                  <div id="lobby-style-picker" class="style-grid">
+                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🛢️ Oil</button>
+                    <button type="button" class="style-btn" data-style="watercolor" data-i18n="styleWatercolor">💧 Watercolor</button>
+                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🎨 Acrylic</button>
+                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">🖍️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="random" data-i18n="styleRandom">🎲 Random</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -280,7 +383,7 @@
             </div>
           </div>
 
-          <div class="control-group">
+          <div id="lobby-modifiers-group" class="control-group">
             <span class="control-label" data-i18n="modifiersLabel">Modifiers</span>
             <div class="toggle-group">
               <label class="mod-toggle" for="lobby-mod-tiny">
@@ -309,9 +412,9 @@
         <span id="game-modifiers" class="modifier-chips"></span>
       </div>
 
-      <div id="accuracy-hud" class="accuracy-hud" aria-label="Live accuracy score">
+      <div id="accuracy-hud" class="accuracy-hud" aria-label="Live score">
         <div class="accuracy-top">
-          <span class="accuracy-label" data-i18n="accuracyLabel">ACCURACY</span>
+          <span class="accuracy-label" data-i18n="accuracyLabel">SCORE</span>
           <span id="accuracy-grade" class="grade-pill">--</span>
           <span id="accuracy-value" class="accuracy-value">0.0%</span>
         </div>
@@ -333,18 +436,19 @@
       </div>
 
       <div class="studio-actions">
-        <button id="btn-sound-game" class="btn btn-small btn-sound-sync" type="button" aria-label="Toggle sound">SFX</button>
+        <button id="btn-sound-game" class="btn btn-small btn-sound-sync" type="button">SFX</button>
         <button id="btn-quit-game" class="btn btn-small" type="button" data-i18n="quitBtn">Quit</button>
       </div>
     </header>
 
     <div id="live-standings" class="standings-strip hidden" aria-label="Live multiplayer standings"></div>
+    <div id="live-peek-strip" class="live-peek-strip hidden" aria-label="Live opponent previews"></div>
 
     <main id="studio-stage" class="studio-stage">
       <div id="reference-easel" class="easel">
         <div class="frame museum-frame">
           <div class="canvas-stack">
-            <canvas id="target-canvas" width="160" height="160" aria-label="Target masterpiece"></canvas>
+            <canvas id="target-canvas" width="160" height="160" aria-label="Reference image"></canvas>
             <canvas id="target-grid" class="overlay-canvas" width="160" height="160"></canvas>
           </div>
         </div>
@@ -357,12 +461,26 @@
       <div class="easel">
         <div class="frame studio-frame">
           <div id="paint-stack" class="canvas-stack paint-surface">
-            <canvas id="paint-canvas" width="160" height="160" aria-label="Your painting canvas"></canvas>
+            <canvas id="paint-canvas" width="160" height="160" aria-label="Your canvas"></canvas>
             <canvas id="paint-grid" class="overlay-canvas" width="160" height="160"></canvas>
             <canvas id="cursor-overlay" class="overlay-canvas cursor-canvas" width="160" height="160"></canvas>
           </div>
         </div>
-        <div id="canvas-hint" class="canvas-hint">Recreate the original &bull; Drag to paint</div>
+        <div id="canvas-hint" class="canvas-hint">Recreate the original • Drag to paint</div>
+      </div>
+
+      <!-- 1v1 Live Peek Opponent Easel -->
+      <div id="opponent-easel" class="easel opponent-easel hidden">
+        <div class="frame opponent-frame">
+          <div class="canvas-stack opponent-stack">
+            <img id="opponent-img" class="pixel-img" alt="Opponent live canvas">
+            <span id="opponent-waiting" class="opponent-waiting" data-i18n="waitingOpponent">Live Peek...</span>
+          </div>
+        </div>
+        <div class="plaque opponent-plaque">
+          <strong id="opponent-name">Opponent</strong>
+          <span id="opponent-score" class="keys-ltr">0.0%</span>
+        </div>
       </div>
 
       <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
@@ -370,6 +488,7 @@
       </div>
     </main>
 
+    <!-- Classic Strict Tool Dock (Copy & Word modes) -->
     <footer id="tool-dock" class="tool-dock" aria-label="Painting tools">
       <div class="dock-section dock-palette">
         <span class="dock-label"><span data-i18n="paletteLabel">PALETTE</span> <small id="palette-range" class="keys-ltr">[1–6]</small></span>
@@ -406,12 +525,44 @@
       </div>
 
       <div id="rules-stamp" class="rules-stamp" data-i18n="strictRules">
-        NO UNDO &bull; NO FILL &bull; NO ERASER
+        NO UNDO • NO FILL • NO ERASER
       </div>
+    </footer>
+
+    <!-- Full Custom Studio Tool Dock (Custom Image Duel mode) -->
+    <footer id="custom-tool-dock" class="tool-dock custom-dock hidden" aria-label="Custom studio tools">
+      <div class="dock-section">
+        <span id="active-style-pill" class="style-pill">🛢️ Oil</span>
+        <input id="custom-color-picker" type="color" value="#241d17" title="Full color picker" aria-label="Color picker">
+        <button id="btn-eyedropper" class="btn btn-small" type="button" title="Pick color from image [I]">💧 <kbd>I</kbd></button>
+      </div>
+
+      <div class="dock-section dock-palette">
+        <div id="studio-swatches" class="palette-swatches studio-swatches"></div>
+      </div>
+
+      <div class="dock-section">
+        <div id="studio-size-btns" class="size-btns">
+          <button type="button" class="size-btn" data-radius="2">2</button>
+          <button type="button" class="size-btn active" data-radius="5">5</button>
+          <button type="button" class="size-btn" data-radius="9">9</button>
+          <button type="button" class="size-btn" data-radius="14">14</button>
+          <button type="button" class="size-btn" data-radius="20">20</button>
+          <button type="button" class="size-btn" data-radius="26">26</button>
+        </div>
+      </div>
+
+      <div class="dock-section opacity-group">
+        <label for="brush-opacity" class="dock-label" data-i18n="opacityLabel">OPACITY</label>
+        <input id="brush-opacity" type="range" min="15" max="100" value="95">
+        <span id="opacity-val" class="keys-ltr opacity-val">95%</span>
+      </div>
+
+      <button id="btn-grid-custom" class="btn btn-small" type="button">Grid <kbd>G</kbd></button>
     </footer>
   </section>
 
-  <!-- VOTING VIEW (MULTIPLAYER DRAW THE WORD) -->
+  <!-- VOTING VIEW -->
   <section id="view-vote" class="view" aria-label="Vote on Drawings">
     <header class="results-header">
       <div class="brand-lockup">
@@ -447,7 +598,7 @@
     <header class="results-header">
       <div class="brand-lockup">
         <h2 id="results-heading" data-i18n="resultsHeading">Exhibition Complete!</h2>
-        <p id="results-meta" class="subtitle">Masterpiece &bull; 60s</p>
+        <p id="results-meta" class="subtitle">Masterpiece • 60s</p>
       </div>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="Language">
@@ -458,33 +609,38 @@
       </div>
     </header>
 
-    <!-- Solo Forgery Results -->
+    <!-- Solo Copy / Custom Studio Results -->
     <main id="results-solo" class="results-solo">
       <div class="comparison-pair">
         <div class="result-card">
           <div class="frame museum-frame">
-            <img id="result-orig-img" class="pixel-img" width="160" height="160" alt="Original masterpiece">
+            <img id="result-orig-img" class="pixel-img" width="160" height="160" alt="Original image">
           </div>
           <div class="plaque"><strong data-i18n="originalLabel">Original</strong><span id="result-orig-caption">Museum Piece</span></div>
         </div>
 
         <div class="result-card">
           <div class="frame studio-frame">
-            <img id="result-player-img" class="pixel-img" width="160" height="160" alt="Your finished artwork">
+            <img id="result-player-img" class="pixel-img" width="160" height="160" alt="Your artwork">
           </div>
           <div class="plaque"><strong data-i18n="yourArtLabel">Your Artwork</strong><span id="result-player-caption">Fresh Paint</span></div>
         </div>
       </div>
 
       <div class="score-summary">
-        <div id="result-score-big" class="score-big">0.0%</div>
+        <div class="score-hero">
+          <div id="result-score-big" class="score-big">0.0</div>
+          <span class="score-out-of">/ 100</span>
+        </div>
         <div class="score-badges">
           <span id="result-grade-stamp" class="grade-stamp">CRITIC'S SHOCK</span>
-          <span id="result-best-badge" class="best-badge">Best: 0.0%</span>
+          <span id="result-best-badge" class="best-badge">Best: 0.0</span>
         </div>
+        <div id="result-metrics" class="metric-bars"></div>
       </div>
 
       <div class="results-actions">
+        <button id="btn-toggle-heatmap" class="btn" type="button" data-i18n="heatmapToggle">🔍 Accuracy Heatmap</button>
         <button id="btn-solo-replay" class="btn btn-primary" type="button" data-i18n="playAgain">Play Again</button>
         <button id="btn-solo-next" class="btn" type="button" data-i18n="nextPainting">Next Painting</button>
         <button id="btn-solo-download" class="btn btn-accent" type="button" data-i18n="downloadPng">Download PNG</button>
@@ -509,7 +665,7 @@
         <div class="score-summary">
           <div id="sw-score-big" class="score-big">85</div>
           <div class="score-badges">
-            <span id="sw-grade-stamp" class="grade-stamp">MASTER DOODLE</span>
+            <span id="sw-grade-stamp" class="grade-stamp">SUPER DOODLE</span>
             <span id="sw-detail-badge" class="best-badge">Colors used</span>
           </div>
         </div>
@@ -521,8 +677,9 @@
       </div>
     </main>
 
-    <!-- Multiplayer Results (Forgery & Draw the Word) -->
+    <!-- Multiplayer Results (Copy, Word & Custom Studio Duel) -->
     <main id="results-multi" class="results-multi hidden">
+      <div id="winner-banner" class="winner-banner hidden"></div>
       <div id="multi-word-banner" class="word-result-banner hidden">
         <span id="mw-emoji" aria-hidden="true">🦆</span>
         <strong id="mw-word">Duck</strong>
@@ -532,7 +689,7 @@
       <div id="multi-results-layout" class="multi-results-layout">
         <div id="multi-orig-card" class="result-card result-card-orig">
           <div class="frame museum-frame">
-            <img id="multi-orig-img" class="pixel-img" width="160" height="160" alt="Original masterpiece">
+            <img id="multi-orig-img" class="pixel-img" width="160" height="160" alt="Original image">
           </div>
           <div class="plaque"><strong data-i18n="originalLabel">Original</strong><span id="multi-orig-caption">Museum Piece</span></div>
         </div>

@@ -1,26 +1,27 @@
 (() => {
   'use strict';
 
-  const { SIZE, PAINTINGS, WORDS, FREE_PALETTE, buildPaintingCache } = window.SHARA_DATA;
-  const TOTAL_PIXELS = SIZE * SIZE;
-  const DIST_THRESHOLD = 260;
+  const { SIZE, PAINTINGS, WORDS, FREE_PALETTE, STUDIO_PALETTE } = window.SHARA_DATA;
+  const { gradeArtwork, extractDominantColors, buildHeatmapDataUrl } = window.SHARA_GRADER;
+  const { stampBrush } = window.SHARA_BRUSHES;
+
   const SCORE_THROTTLE_MS = 200;
+  const LIVE_FRAME_INTERVAL_MS = 400;
   const GRID_ACTIVE_MS = 4000;
   const GRID_COOLDOWN_MS = 10000;
   const RAW_BG_HEX = '#ece7dc';
   const RAW_BG_NMA_HEX = '#f1eafb';
-  const MAX_SNAPSHOT_LEN = 74000;
+  const MAX_SNAPSHOT_LEN = 72000;
+  const MAX_CUSTOM_LEN = 66000;
 
-  const STORAGE_BEST_KEY = 'sharaArt_bestScores_v1';
+  const STORAGE_BEST_KEY = 'sharaArt_bestScores_v2';
   const STORAGE_PREFS_KEY = 'sharaArt_prefs_v1';
-  const LEGACY_BEST_KEY = 'sloppyForgeries_bestScores_v1';
-  const LEGACY_PREFS_KEY = 'sloppyForgeries_prefs_v1';
 
   const I18N = {
     en: {
       pageTitle: 'SharaArt — Speed-Painting Studio',
       brand: 'SharaArt',
-      tagline: 'Speed-painting battles & Draw the Word studio',
+      tagline: '30 real masterpieces, 1v1 duels & textured Studio',
       welcomeTitle: 'Welcome to SharaArt!',
       welcomeSub: 'Pick your artist name before stepping into the studio.',
       artistNameLabel: 'Artist Name',
@@ -37,37 +38,63 @@
       soloTitle: 'Solo Studio',
       modeForgery: 'Masterpiece Copy',
       modeWord: 'Draw the Word',
-      soloGalleryNote: '16 painterly masterpieces • Local best scores',
+      modeCustom: 'Custom Studio',
+      soloGalleryNote: '30 real museum paintings • Filtered to 5–6 colors',
       wordModeHeading: 'Draw the Word Challenge',
-      wordModeDesc: 'Get a fun prompt like Duck or Pomegranate and paint it from imagination with 10 bright colors!',
+      wordModeDesc: '154 fun prompts across 7 categories — from Duck & Pomegranate to Erbil Citadel & Flying Pig!',
       categoryLabel: 'Category',
-      catAll: 'All (64)',
+      catAll: 'All (154)',
       catAnimals: 'Animals',
       catFood: 'Food',
       catObjects: 'Objects',
       catNature: 'Nature',
+      catFantasy: 'Fantasy',
+      catCulture: 'Culture',
+      catFunny: 'Funny',
       soloWordTip: 'Download your finished drawing as a crisp PNG at the end!',
+      customHeading: 'Custom Image Studio',
+      lobbyCustomHeading: 'Custom Image Duel',
+      customDesc: 'Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!',
+      noCustomImg: 'Upload an image, paste a URL, or pick a Random Classic!',
+      uploadBtn: 'Upload Image',
+      randomClassicBtn: 'Random Classic',
+      urlPlaceholder: 'https://... image link',
+      loadUrlBtn: 'Load URL',
+      styleLabel: 'Painting Style',
+      styleOil: '🛢️ Oil',
+      styleWatercolor: '💧 Watercolor',
+      styleAcrylic: '🎨 Acrylic',
+      styleChalk: '🖍️ Chalk',
+      styleRandom: '🎲 Random',
       timerLabel: 'Timer',
       modifiersLabel: 'Modifiers',
       modTiny: 'Tiny Brush',
       modPoint: 'Pointillism',
       startPainting: 'Start Painting',
       startWord: 'Start Drawing',
+      startCustom: 'Start Studio',
       multiTitle: 'Online Multiplayer',
-      multiNote: 'Up to 8 artists',
-      createRoom: 'Create Private Room',
+      multiNote: '1v1 Duel or up to 8',
+      createDuel: '⚔️ Create 1v1 Duel',
+      createRoom: 'Create Party Room (8)',
       orJoin: 'or join a friend',
       joinRoom: 'Join Room',
       rulesTitle: 'Studio Rules & Keys',
       keyColors: 'Switch palette color',
-      keyBrushes: 'Medium, Big, Too Big',
-      keyGrid: 'Grid assist (cooldown)',
+      keyBrushes: 'Brush sizes',
+      keyGridEye: 'Grid / Eyedropper',
       strictRules: 'NO UNDO • NO FILL • NO ERASER',
       leaveRoom: '← Leave Room',
       roomCodeLabel: 'ROOM CODE',
       copyCode: 'Copy Code',
       copyInvite: 'Copy Invite',
       playersTitle: 'Artists in Room',
+      formatLabel: 'Match Format',
+      formatDuel: '1v1 Duel',
+      formatParty: 'Party (8)',
+      visibilityLabel: 'Opponent Canvas',
+      revealLive: '👀 Live Peek',
+      revealBlind: '🙈 Blind',
       lobbySetupTitle: 'Exhibition Setup',
       lobbyWordHeading: 'Draw the Word & Vote!',
       lobbyWordDesc: 'Everyone draws the same prompt. When time ends, rate each other with 1–5 stars — highest points wins!',
@@ -75,11 +102,11 @@
       customWordPlaceholder: 'Leave blank for random prompt...',
       startRound: 'Start Round!',
       waitingHostBtn: 'Waiting for Host...',
-      hostRoleHint: 'You are the host. Choose a mode and start when everyone is ready!',
-      guestRoleHint: 'Waiting for the room host to start the round...',
+      hostRoleHint: 'You are the host. Choose a mode and start when ready!',
+      guestRoleHint: 'Waiting for the room host to start...',
       hostControls: 'Host controls (editable)',
       guestControls: 'Host controls (read-only)',
-      accuracyLabel: 'ACCURACY',
+      accuracyLabel: 'SCORE',
       drawThis: 'DRAW:',
       timeLabel: 'TIME',
       quitBtn: 'Quit',
@@ -91,10 +118,15 @@
       tinyOnly: 'Tiny Only',
       assistLabel: 'ASSIST',
       gridWord: 'Grid',
-      hintCopyDrag: 'Recreate the original on the left • Drag to paint',
-      hintCopyDots: 'Pointillism ON — click to place dots (no dragging!)',
+      opacityLabel: 'OPACITY',
+      waitingOpponent: 'Live Peek...',
+      blindBadge: '🙈 Blind Duel',
+      hintCopyDrag: 'Recreate the original • Drag to paint',
+      hintCopyDots: 'Pointillism ON — click to place dots!',
       hintWordDrag: 'Draw the word from imagination • Drag to paint',
-      hintWordDots: 'Pointillism ON — tap dots to draw the word!',
+      hintWordDots: 'Pointillism ON — tap dots to draw!',
+      hintCustom: 'Paint with full colors & brush texture! [I] Eyedropper',
+      hintEyedrop: 'Eyedropper ON — click either canvas to sample a color!',
       paintGo: 'PAINT!',
       timesUp: "TIME'S UP!",
       voteTitle: 'Rate the Drawings!',
@@ -102,7 +134,7 @@
       submitVotes: 'Submit Votes',
       waitingVotes: 'Votes sent! Waiting for other artists...',
       yourDrawing: 'Your Drawing',
-      resultsHeading: 'Exhibition Complete!',
+      resultsHeading: 'Critique Complete!',
       resultsWordHeading: 'Prompt Complete!',
       resultsShowdown: 'Showdown Results',
       originalLabel: 'Original',
@@ -116,20 +148,28 @@
       backToLobby: 'Play Again / Lobby',
       waitingHostRound: 'Waiting for host to start another round...',
       leaveRoomBtn: 'Leave Room',
-      noRecord: 'No record yet',
-      bestPrefix: 'Best',
+      heatmapToggle: '🔍 Accuracy Heatmap',
+      heatmapHide: '🖼️ Show Artwork',
+      metricColor: 'Color',
+      metricLayout: 'Layout',
+      metricStructure: 'Structure',
+      metricPalette: 'Palette',
+      winsBy: 'wins',
+      tieBanner: "🤝 It's a Tie!",
+      noRecord: 'New',
       personalBest: 'Personal Best',
       newBest: 'NEW BEST!',
       randomTile: 'Random',
       randomSub: 'Surprise pick',
       hostBadge: 'HOST',
       youSuffix: '(You)',
-      noCanvas: 'No canvas received',
+      noCanvas: 'No canvas',
       ptsUnit: 'pts',
-      starsLabel: 'stars',
       creativityScore: 'Creativity Score',
-      colorsUsed: 'colors used',
-      coverage: 'canvas filled',
+      colorsUsed: 'colors',
+      coverage: 'filled',
+      votedCount: 'voted',
+      downloaded: 'Saved PNG!',
       toastNoUndo: 'No Undo! Live with your brushstrokes.',
       toastTinyLock: 'Tiny Brush Only modifier is active!',
       toastGridCd: 'Grid cooling down',
@@ -138,13 +178,18 @@
       toastCopiedLink: 'Copied invite link!',
       toastOffline: 'Could not reach multiplayer server.',
       toastDisconnected: 'Disconnected from multiplayer server.',
-      toastInviteLoaded: 'Invite code loaded — join when ready!',
+      toastInviteLoaded: 'Invite code loaded!',
       toastEnterName: 'Please enter a name (or tap Random).',
       toastNameUpdated: 'Artist name updated!',
       toastVotesSent: 'Votes submitted!',
+      toastNeedCustomImg: 'Upload, load a URL, or pick a Random Classic first!',
+      toastLoadingImg: 'Loading image...',
+      toastImgReady: 'Reference image ready!',
+      toastImgErr: 'Could not load that image.',
+      toastSampled: 'Color sampled!',
       gradeGrand: 'GRAND MASTER',
       gradeFooler: 'MUSEUM FOOLER',
-      gradePassable: 'PASSABLE FAKE',
+      gradePassable: 'PASSABLE COPY',
       gradeSquint: 'SQUINT & PRAY',
       gradeModern: 'MODERN ART?',
       gradeShock: "CRITIC'S SHOCK",
@@ -152,13 +197,11 @@
       wordGradeGreat: 'SUPER DOODLE',
       wordGradeFun: 'NICE SKETCH',
       wordGradeTiny: 'MINIMALIST!',
-      votedCount: 'voted',
-      downloaded: 'Saved PNG!',
     },
     ku: {
       pageTitle: 'شەڕە ئاڕت — ستۆدیۆی وێنەکێشانی خێرا',
       brand: 'شەڕە ئاڕت',
-      tagline: 'پێشبڕکێی وێنەکێشانی خێرا و وێنەکێشانی وشە',
+      tagline: '٣٠ تابلۆی ڕاستەقینە، دوئێڵی ١بە١ و ستۆدیۆی تێکسچەر',
       welcomeTitle: 'بەخێربێیت بۆ شەڕە ئاڕت!',
       welcomeSub: 'پێش چوونە ژوورەوە ناوی هونەرمەندەکەت هەڵبژێرە.',
       artistNameLabel: 'ناوی یاریزان',
@@ -175,37 +218,63 @@
       soloTitle: 'ستۆدیۆی تاکەکەسی',
       modeForgery: 'لاسایکردنەوەی تابلۆ',
       modeWord: 'وێنەکێشانی وشە',
-      soloGalleryNote: '١٦ تابلۆی ناسراوی جیهانی • باشترین ئەنجامەکانت',
+      modeCustom: 'ستۆدیۆی تایبەت',
+      soloGalleryNote: '٣٠ تابلۆی ڕاستەقینەی مۆزەخانە • بە فلتەری ٥–٦ ڕەنگ',
       wordModeHeading: 'چالێنجی وێنەکێشانی وشە',
-      wordModeDesc: 'وشەیەکی خۆش وەک «مراوی» یان «هەنار» وەردەگریت و بە ١٠ ڕەنگی جوان دەیکێشیت!',
+      wordModeDesc: '١٥٤ وشەی خۆش لە ٧ بەشدا — لە مراوی و هەنارەوە تا قەڵای هەولێر و بەرازی باڵدار!',
       categoryLabel: 'جۆر',
-      catAll: 'هەمووی (٦٤)',
+      catAll: 'هەمووی (١٥٤)',
       catAnimals: 'ئاژەڵان',
       catFood: 'خواردن',
       catObjects: 'شتومەک',
       catNature: 'سروشت',
-      soloWordTip: 'لە کۆتاییدا دەتوانیت وێنەکەت بە کوالێتی PNG دابەزێنیت!',
+      catFantasy: 'فانتازیا',
+      catCulture: 'کەلتوور',
+      catFunny: 'پێکەنیناوی',
+      soloWordTip: 'لە کۆتاییدا وێنەکەت بە کوالێتی PNG دابەزێنە!',
+      customHeading: 'ستۆدیۆی وێنەی تایبەت',
+      lobbyCustomHeading: 'دوئێڵی وێنەی تایبەت',
+      customDesc: 'هەر وێنەیەک بەکاربهێنە بە هەموو ڕەنگەکان و فڵچەی ڕۆنی، ئاوی، ئاکریلیک یان تەباشیر!',
+      noCustomImg: 'وێنەیەک باربکە، لینک دابنێ، یان کلاسیکی هەڕەمەکی هەڵبژێرە!',
+      uploadBtn: 'بارکردنی وێنە',
+      randomClassicBtn: 'کلاسیکی هەڕەمەکی',
+      urlPlaceholder: 'لینکی وێنە https://...',
+      loadUrlBtn: 'هێنانی لینک',
+      styleLabel: 'شێوازی بۆیاخ',
+      styleOil: '🛢️ ڕۆنی',
+      styleWatercolor: '💧 ئاوی',
+      styleAcrylic: '🎨 ئاکریلیک',
+      styleChalk: '🖍️ تەباشیر',
+      styleRandom: '🎲 هەڕەمەکی',
       timerLabel: 'کات',
       modifiersLabel: 'مۆدەکان',
       modTiny: 'فڵچەی بچووک',
       modPoint: 'تەنها خاڵ',
       startPainting: 'دەستپێکردن',
       startWord: 'دەست بە کێشان بکە',
+      startCustom: 'چوونە ناو ستۆدیۆ',
       multiTitle: 'یاریی سەرهێڵ',
-      multiNote: 'تا ٨ یاریزان',
-      createRoom: 'دروستکردنی ژووری تایبەت',
+      multiNote: '١بە١ یان تا ٨ یاریزان',
+      createDuel: '⚔️ ژووری دوئێڵی ١بە١',
+      createRoom: 'ژووری گروپ (٨)',
       orJoin: 'یان بچۆ ژوورێکی هاوڕێت',
       joinRoom: 'چوونە ژوورەوە',
       rulesTitle: 'یاسا و دوگمەکان',
       keyColors: 'گۆڕینی ڕەنگ',
       keyBrushes: 'قەبارەی فڵچە',
-      keyGrid: 'تۆڕی یارمەتیدەر',
+      keyGridEye: 'تۆڕ / نموونەی ڕەنگ',
       strictRules: 'بێ گەڕانەوە • بێ پڕکردنەوە • بێ سڕینەوە',
       leaveRoom: 'دەرچوون لە ژوور',
       roomCodeLabel: 'کۆدی ژوور',
       copyCode: 'کۆپیکردنی کۆد',
       copyInvite: 'کۆپیکردنی لینک',
       playersTitle: 'هونەرمەندەکانی ژوور',
+      formatLabel: 'جۆری پێشبڕکێ',
+      formatDuel: 'دوئێڵی ١بە١',
+      formatParty: 'گروپ (٨)',
+      visibilityLabel: 'بینینی بەرامبەر',
+      revealLive: '👀 بینینی ڕاستەوخۆ',
+      revealBlind: '🙈 شاراوە',
       lobbySetupTitle: 'ڕێکخستنی پێشانگا',
       lobbyWordHeading: 'وشەکە بکێشە و دەنگ بدە!',
       lobbyWordDesc: 'هەمووان هەمان وشە دەکێشن. لە کۆتاییدا بە ١ تا ٥ ئەستێرە دەنگ بدەن — زۆرترین خاڵ براوەیە!',
@@ -214,10 +283,10 @@
       startRound: 'دەستپێکردنی خول!',
       waitingHostBtn: 'چاوەڕێی میواندارین...',
       hostRoleHint: 'تۆ میوانداریت! جۆرێک هەڵبژێرە و یارییەکە دەستپێبکە.',
-      guestRoleHint: 'چاوەڕێی میواندار بکە بۆ دەستپێکردن...',
-      hostControls: 'کۆنتڕۆڵی میواندار (دەستکاریکراو)',
-      guestControls: 'کۆنتڕۆڵی میواندار (تەنها پیشاندان)',
-      accuracyLabel: 'هاوشێوەیی',
+      guestRoleHint: 'چاوەڕێی میواندار بکە...',
+      hostControls: 'کۆنتڕۆڵی میواندار',
+      guestControls: 'تەنها پیشاندان',
+      accuracyLabel: 'خاڵ',
       drawThis: 'بیکێشە:',
       timeLabel: 'کات',
       quitBtn: 'دەرچوون',
@@ -229,10 +298,15 @@
       tinyOnly: 'تەنها بچووک',
       assistLabel: 'یارمەتی',
       gridWord: 'تۆڕ',
-      hintCopyDrag: 'تابلۆی لای چەپ لاسای بکەرەوە • ڕایبکێشە بۆ کێشان',
-      hintCopyDots: 'مۆدی خاڵ چالاکە — تەنها کرتە بکە (ڕاکێشان نییە!)',
-      hintWordDrag: 'وشەکە بە خەیاڵی خۆت بکێشە • ڕایبکێشە بۆ کێشان',
-      hintWordDots: 'مۆدی خاڵ چالاکە — بە خاڵ وشەکە بکێشە!',
+      opacityLabel: 'ڕوونی',
+      waitingOpponent: 'بەرامبەر...',
+      blindBadge: '🙈 دوئێڵی شاراوە',
+      hintCopyDrag: 'تابلۆی بنەڕەتی لاسای بکەرەوە • ڕایبکێشە',
+      hintCopyDots: 'مۆدی خاڵ چالاکە — کرتە بکە!',
+      hintWordDrag: 'وشەکە بە خەیاڵی خۆت بکێشە',
+      hintWordDots: 'مۆدی خاڵ چالاکە — خاڵ دابنێ!',
+      hintCustom: 'بە هەموو ڕەنگەکان و تێکسچەری فڵچە بکێشە! [I] وەرگرتنی ڕەنگ',
+      hintEyedrop: 'کرتە لە هەر کام تابلۆیەک بکە بۆ وەرگرتنی ڕەنگ!',
       paintGo: 'بیکێشە!',
       timesUp: 'کات تەواو بوو!',
       voteTitle: 'دەنگ بە وێنەکان بدەن!',
@@ -240,9 +314,9 @@
       submitVotes: 'ناردنی دەنگەکان',
       waitingVotes: 'دەنگەکانت نێردران! چاوەڕێی ئەوانی تر...',
       yourDrawing: 'وێنەی خۆت',
-      resultsHeading: 'پێشانگاکە تەواو بوو!',
+      resultsHeading: 'هەڵسەنگاندن تەواو بوو!',
       resultsWordHeading: 'خولی وشە تەواو بوو!',
-      resultsShowdown: 'ئەنجامی کۆتایی پێشبڕکێ',
+      resultsShowdown: 'ئەنجامی کۆتایی',
       originalLabel: 'بنەڕەتی',
       yourArtLabel: 'تابلۆکەت',
       playAgain: 'دووبارە یاری بکە',
@@ -252,22 +326,30 @@
       dlShort: 'دابەزاندن',
       backGallery: 'گەڕانەوە بۆ پێشانگا',
       backToLobby: 'گەڕانەوە بۆ ژوور',
-      waitingHostRound: 'چاوەڕێی میواندارین بۆ خولێکی نوێ...',
+      waitingHostRound: 'چاوەڕێی میواندارین بۆ خولی نوێ...',
       leaveRoomBtn: 'دەرچوون لە ژوور',
-      noRecord: 'هێشتا تۆمار نییە',
-      bestPrefix: 'باشترین',
+      heatmapToggle: '🔍 نەخشەی وردبینی',
+      heatmapHide: '🖼️ بینینی تابلۆ',
+      metricColor: 'ڕەنگ',
+      metricLayout: 'جێگیربوون',
+      metricStructure: 'شێوە',
+      metricPalette: 'تۆنی ڕەنگ',
+      winsBy: 'براوەیە',
+      tieBanner: '🤝 یەکسانن!',
+      noRecord: 'نوێ',
       personalBest: 'باشترین ئەنجامت',
       newBest: 'ڕیکۆردی نوێ!',
       randomTile: 'هەڕەمەکی',
       randomSub: 'هەڵبژاردنی شانس',
       hostBadge: 'میواندار',
       youSuffix: '(تۆ)',
-      noCanvas: 'وێنە نەگەیشتووە',
+      noCanvas: 'بێ وێنە',
       ptsUnit: 'خاڵ',
-      starsLabel: 'ئەستێرە',
       creativityScore: 'خاڵی داهێنان',
-      colorsUsed: 'ڕەنگ بەکارهاتووە',
-      coverage: 'پڕبوونەوەی تابلۆ',
+      colorsUsed: 'ڕەنگ',
+      coverage: 'پڕکراوە',
+      votedCount: 'دەنگیان دا',
+      downloaded: 'وێنەکە دابەزێنرا!',
       toastNoUndo: 'گەڕانەوە نییە! لەگەڵ هەڵەکانتدا بژی.',
       toastTinyLock: 'مۆدی فڵچەی بچووک چالاکە!',
       toastGridCd: 'تۆڕ پشوو دەدات',
@@ -275,11 +357,16 @@
       toastCopiedCode: 'کۆدی ژوور کۆپی کرا',
       toastCopiedLink: 'لینکی بانگهێشت کۆپی کرا!',
       toastOffline: 'نەتوانرا پەیوەندی بە سێرڤەرەوە بکرێت.',
-      toastDisconnected: 'پەیوەندی لەگەڵ سێرڤەر پچڕا.',
-      toastInviteLoaded: 'کۆدی بانگهێشت دانرا — دەتوانیت بچیتە ژوورەوە!',
+      toastDisconnected: 'پەیوەندی پچڕا.',
+      toastInviteLoaded: 'کۆدی بانگهێشت دانرا!',
       toastEnterName: 'تکایە ناوێک بنووسە یان هەڕەمەکی دابگرە.',
       toastNameUpdated: 'ناوەکەت نوێکرایەوە!',
       toastVotesSent: 'دەنگەکانت تۆمار کران!',
+      toastNeedCustomImg: 'سەرەتا وێنەیەک باربکە یان لینکێک بهێنە!',
+      toastLoadingImg: 'وێنە دەهێنرێت...',
+      toastImgReady: 'وێنەکە ئامادەیە!',
+      toastImgErr: 'نەتوانرا وێنەکە بهێنرێت.',
+      toastSampled: 'ڕەنگ وەرگیرا!',
       gradeGrand: 'مامۆستای مەزن',
       gradeFooler: 'فێڵکەری مۆزەخانە',
       gradePassable: 'کۆپیەکی باش',
@@ -290,46 +377,29 @@
       wordGradeGreat: 'وێنەیەکی ناوازە',
       wordGradeFun: 'کارێکی جوان',
       wordGradeTiny: 'زۆر سادە!',
-      votedCount: 'دەنگیان دا',
-      downloaded: 'وێنەکە دابەزێنرا!',
     },
   };
 
   const RANDOM_NAMES_EN = ['Dara', 'Sara', 'Azad', 'Kardo', 'Zana', 'Lana', 'Peshraw', 'Narin', 'Shilan', 'Aras'];
   const RANDOM_NAMES_KU = ['دارا', 'سارا', 'ئازاد', 'کاردۆ', 'زانا', 'لانا', 'نارین', 'شیلان', 'ئاراس', 'هێلین'];
-
-  const BRUSHES = [
-    { key: 'Q', radius: 4 },
-    { key: 'W', radius: 10 },
-    { key: 'E', radius: 24 },
-  ];
-  const TINY_BRUSH = { radius: 2 };
-
-  function makeBrushMask(radius) {
-    const offsets = [];
-    const r2 = radius * radius + radius * 0.25;
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (dx * dx + dy * dy <= r2) {
-          offsets.push(dx, dy);
-        }
-      }
-    }
-    return new Int16Array(offsets);
-  }
-
-  const BRUSH_MASKS = BRUSHES.map((b) => makeBrushMask(b.radius));
-  const TINY_MASK = makeBrushMask(TINY_BRUSH.radius);
+  const BRUSH_RADII = [4, 10, 24];
+  const TINY_RADIUS = 2;
+  const CONCRETE_STYLES = ['oil', 'watercolor', 'acrylic', 'chalk'];
 
   function hexToRgb(hex) {
-    const v = parseInt(hex.slice(1), 16);
+    const clean = hex.replace('#', '');
+    const v = parseInt(clean, 16);
     return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  function rgbToHex(r, g, b) {
+    return `#${(r | 0).toString(16).padStart(2, '0')}${(g | 0).toString(16).padStart(2, '0')}${(b | 0).toString(16).padStart(2, '0')}`;
   }
 
   const FREE_RGB = FREE_PALETTE.map(hexToRgb);
 
   // =========================================================================
-  // Procedural Web Audio API SFX
+  // Procedural Web Audio SFX
   // =========================================================================
   const SoundFX = {
     ctx: null,
@@ -341,9 +411,7 @@
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return this.ctx;
     },
     tone(freq, dur, type = 'triangle', gainPeak = 0.08, delay = 0) {
@@ -362,36 +430,18 @@
       osc.start(now);
       osc.stop(now + dur + 0.02);
     },
-    colorClick(idx) {
-      this.tone(400 + idx * 42, 0.055, 'triangle', 0.055);
-    },
-    brushClick(idx) {
-      this.tone(240 + idx * 70, 0.06, 'square', 0.032);
-    },
-    gridChime() {
-      this.tone(587.33, 0.14, 'sine', 0.06, 0);
-      this.tone(880, 0.18, 'sine', 0.05, 0.06);
-    },
+    colorClick(i) { this.tone(400 + i * 38, 0.05, 'triangle', 0.05); },
+    brushClick(i) { this.tone(240 + i * 65, 0.055, 'square', 0.03); },
+    gridChime() { this.tone(587, 0.14, 'sine', 0.06, 0); this.tone(880, 0.18, 'sine', 0.05, 0.06); },
     purpleSparkle() {
-      this.tone(523.25, 0.14, 'sine', 0.06, 0);
-      this.tone(659.25, 0.14, 'sine', 0.06, 0.07);
-      this.tone(783.99, 0.16, 'sine', 0.06, 0.14);
-      this.tone(1046.5, 0.28, 'triangle', 0.07, 0.21);
+      [523, 659, 784, 1046].forEach((f, idx) => this.tone(f, 0.18, idx === 3 ? 'triangle' : 'sine', 0.065, idx * 0.07));
     },
-    blocked() {
-      this.tone(155, 0.12, 'sawtooth', 0.05, 0);
-      this.tone(125, 0.14, 'sawtooth', 0.04, 0.07);
-    },
+    blocked() { this.tone(155, 0.12, 'sawtooth', 0.05, 0); this.tone(125, 0.14, 'sawtooth', 0.04, 0.07); },
     countdown(n) {
       if (n > 0) this.tone(440, 0.12, 'triangle', 0.09);
-      else {
-        this.tone(660, 0.12, 'triangle', 0.1, 0);
-        this.tone(880, 0.24, 'triangle', 0.1, 0.07);
-      }
+      else { this.tone(660, 0.12, 'triangle', 0.1, 0); this.tone(880, 0.24, 'triangle', 0.1, 0.07); }
     },
-    tick(urgent) {
-      this.tone(urgent ? 980 : 740, 0.05, 'square', urgent ? 0.045 : 0.03);
-    },
+    tick(urgent) { this.tone(urgent ? 980 : 740, 0.05, 'square', urgent ? 0.045 : 0.03); },
     timeUpChord() {
       this.tone(220, 0.85, 'triangle', 0.08, 0);
       this.tone(261.63, 0.85, 'triangle', 0.07, 0.03);
@@ -399,35 +449,25 @@
       this.tone(415.3, 0.95, 'triangle', 0.05, 0.08);
     },
     newBest() {
-      this.tone(523.25, 0.16, 'triangle', 0.08, 0);
-      this.tone(659.25, 0.16, 'triangle', 0.08, 0.1);
-      this.tone(783.99, 0.22, 'triangle', 0.08, 0.2);
-      this.tone(1046.5, 0.38, 'triangle', 0.09, 0.3);
+      [523, 659, 784, 1046].forEach((f, idx) => this.tone(f, 0.22, 'triangle', 0.08, idx * 0.1));
     },
   };
 
   // =========================================================================
-  // Storage & Migration
+  // Storage
   // =========================================================================
   function loadJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
+    } catch { return fallback; }
   }
-
   function saveJson(key, val) {
-    try {
-      localStorage.setItem(key, JSON.stringify(val));
-    } catch {
-      // Ignore storage quota errors
-    }
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 
-  const bestScores = loadJson(STORAGE_BEST_KEY, loadJson(LEGACY_BEST_KEY, {}));
-  const savedPrefs = loadJson(STORAGE_PREFS_KEY, loadJson(LEGACY_PREFS_KEY, null));
+  const bestScores = loadJson(STORAGE_BEST_KEY, {});
+  const savedPrefs = loadJson(STORAGE_PREFS_KEY, null);
   const prefs = {
     name: savedPrefs && typeof savedPrefs.name === 'string' ? savedPrefs.name : '',
     muted: Boolean(savedPrefs && savedPrefs.muted),
@@ -435,15 +475,13 @@
   };
   SoundFX.muted = prefs.muted;
 
-  function persistPrefs() {
-    saveJson(STORAGE_PREFS_KEY, prefs);
-  }
+  function persistPrefs() { saveJson(STORAGE_PREFS_KEY, prefs); }
 
-  function saveBestScore(paintingId, score) {
-    const key = String(paintingId);
-    const prev = typeof bestScores[key] === 'number' ? bestScores[key] : -1;
+  function saveBestScore(key, score) {
+    const k = String(key);
+    const prev = typeof bestScores[k] === 'number' ? bestScores[k] : -1;
     if (score > prev) {
-      bestScores[key] = score;
+      bestScores[k] = score;
       saveJson(STORAGE_BEST_KEY, bestScores);
       return { isNew: true, best: score };
     }
@@ -451,7 +489,7 @@
   }
 
   // =========================================================================
-  // DOM References
+  // DOM & Canvases
   // =========================================================================
   const $ = (id) => document.getElementById(id);
 
@@ -474,13 +512,23 @@
     soloModeTabs: $('solo-mode-tabs'),
     soloForgeryPane: $('solo-forgery-pane'),
     soloWordPane: $('solo-word-pane'),
+    soloCustomPane: $('solo-custom-pane'),
     soloWordCats: $('solo-word-cats'),
     soloGallery: $('solo-gallery'),
+    soloCustomPreview: $('solo-custom-preview'),
+    soloCustomEmpty: $('solo-custom-empty'),
+    soloCustomFile: $('solo-custom-file'),
+    soloCustomUrl: $('solo-custom-url'),
+    btnSoloFetchUrl: $('btn-solo-fetch-url'),
+    btnSoloCustomRand: $('btn-solo-custom-rand'),
+    soloStylePicker: $('solo-style-picker'),
     soloTimers: $('solo-timers'),
+    soloModifiersGroup: $('solo-modifiers-group'),
     soloModTiny: $('solo-mod-tiny'),
     soloModPoint: $('solo-mod-point'),
     btnSoloStart: $('btn-solo-start'),
     inputName: $('input-name'),
+    btnCreateDuel: $('btn-create-duel'),
     btnCreateRoom: $('btn-create-room'),
     joinForm: $('join-form'),
     inputRoomCode: $('input-room-code'),
@@ -491,14 +539,26 @@
     lobbyCount: $('lobby-count'),
     lobbyPlayers: $('lobby-players'),
     lobbyRoleHint: $('lobby-role-hint'),
+    lobbyFormatPills: $('lobby-format-pills'),
+    lobbyRevealPills: $('lobby-reveal-pills'),
     lobbySetupBadge: $('lobby-setup-badge'),
     lobbyModeTabs: $('lobby-mode-tabs'),
     lobbyForgeryPane: $('lobby-forgery-pane'),
     lobbyWordPane: $('lobby-word-pane'),
+    lobbyCustomPane: $('lobby-custom-pane'),
     lobbyWordCats: $('lobby-word-cats'),
     lobbyCustomWord: $('lobby-custom-word'),
+    lobbyCustomPreview: $('lobby-custom-preview'),
+    lobbyCustomEmpty: $('lobby-custom-empty'),
+    lobbyUploadLabel: $('lobby-upload-label'),
+    lobbyCustomFile: $('lobby-custom-file'),
+    lobbyCustomUrl: $('lobby-custom-url'),
+    btnLobbyFetchUrl: $('btn-lobby-fetch-url'),
+    btnLobbyCustomRand: $('btn-lobby-custom-rand'),
+    lobbyStylePicker: $('lobby-style-picker'),
     lobbyGallery: $('lobby-gallery'),
     lobbyTimers: $('lobby-timers'),
+    lobbyModifiersGroup: $('lobby-modifiers-group'),
     lobbyModTiny: $('lobby-mod-tiny'),
     lobbyModPoint: $('lobby-mod-point'),
     btnLobbyStart: $('btn-lobby-start'),
@@ -517,8 +577,14 @@
     timerDisplay: $('timer-display'),
     btnQuitGame: $('btn-quit-game'),
     liveStandings: $('live-standings'),
+    livePeekStrip: $('live-peek-strip'),
     studioStage: $('studio-stage'),
     referenceEasel: $('reference-easel'),
+    opponentEasel: $('opponent-easel'),
+    opponentImg: $('opponent-img'),
+    opponentWaiting: $('opponent-waiting'),
+    opponentName: $('opponent-name'),
+    opponentScore: $('opponent-score'),
     targetCanvas: $('target-canvas'),
     targetGrid: $('target-grid'),
     targetTitle: $('target-title'),
@@ -529,6 +595,8 @@
     canvasHint: $('canvas-hint'),
     countdownOverlay: $('countdown-overlay'),
     countdownText: $('countdown-text'),
+    toolDock: $('tool-dock'),
+    customToolDock: $('custom-tool-dock'),
     paletteRange: $('palette-range'),
     paletteSwatches: $('palette-swatches'),
     brushControls: $('brush-controls'),
@@ -537,6 +605,14 @@
     gridBtnLabel: $('grid-btn-label'),
     gridBarFill: $('grid-bar-fill'),
     rulesStamp: $('rules-stamp'),
+    activeStylePill: $('active-style-pill'),
+    customColorPicker: $('custom-color-picker'),
+    btnEyedropper: $('btn-eyedropper'),
+    studioSwatches: $('studio-swatches'),
+    studioSizeBtns: $('studio-size-btns'),
+    brushOpacity: $('brush-opacity'),
+    opacityVal: $('opacity-val'),
+    btnGridCustom: $('btn-grid-custom'),
     voteWordEmoji: $('vote-word-emoji'),
     voteWordText: $('vote-word-text'),
     voteWordSub: $('vote-word-sub'),
@@ -557,6 +633,8 @@
     resultScoreBig: $('result-score-big'),
     resultGradeStamp: $('result-grade-stamp'),
     resultBestBadge: $('result-best-badge'),
+    resultMetrics: $('result-metrics'),
+    btnToggleHeatmap: $('btn-toggle-heatmap'),
     btnSoloReplay: $('btn-solo-replay'),
     btnSoloNext: $('btn-solo-next'),
     btnSoloDownload: $('btn-solo-download'),
@@ -573,6 +651,7 @@
     btnSwNew: $('btn-sw-new'),
     btnSwDownload: $('btn-sw-download'),
     btnSwHome: $('btn-sw-home'),
+    winnerBanner: $('winner-banner'),
     multiWordBanner: $('multi-word-banner'),
     mwEmoji: $('mw-emoji'),
     mwWord: $('mw-word'),
@@ -587,16 +666,26 @@
     btnMultiLeave: $('btn-multi-leave'),
   };
 
-  const targetCtx = dom.targetCanvas.getContext('2d', { willReadFrequently: false });
+  const targetCtx = dom.targetCanvas.getContext('2d', { willReadFrequently: true });
   const targetGridCtx = dom.targetGrid.getContext('2d');
-  const paintCtx = dom.paintCanvas.getContext('2d', { willReadFrequently: false });
+  const paintCtx = dom.paintCanvas.getContext('2d', { willReadFrequently: true });
   const paintGridCtx = dom.paintGrid.getContext('2d');
   const cursorCtx = dom.cursorOverlay.getContext('2d');
+
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = SIZE;
+  offCanvas.height = SIZE;
+  const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
 
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = SIZE;
   exportCanvas.height = SIZE;
   const exportCtx = exportCanvas.getContext('2d');
+
+  const liveCanvas = document.createElement('canvas');
+  liveCanvas.width = 80;
+  liveCanvas.height = 80;
+  const liveCtx = liveCanvas.getContext('2d');
 
   const dlCanvas = document.createElement('canvas');
   dlCanvas.width = SIZE * 3;
@@ -604,25 +693,34 @@
   const dlCtx = dlCanvas.getContext('2d');
 
   // =========================================================================
-  // Application State
+  // State
   // =========================================================================
+  const paintingImageCache = new Map();
+
   const state = {
     lang: prefs.lang,
     playerName: prefs.name,
     isNma: false,
     mode: 'solo', // 'solo' | 'multi'
-    gameMode: 'forgery', // 'forgery' | 'word'
-    phase: 'idle', // 'idle' | 'countdown' | 'playing' | 'submitting' | 'voting'
+    gameMode: 'forgery', // 'forgery' | 'word' | 'custom'
+    phase: 'idle',
     soloConfig: {
       gameMode: 'forgery',
       paintingId: 0,
       wordCategory: 'all',
+      brushStyle: 'oil',
       duration: 60,
       tinyBrush: false,
       pointillism: false,
     },
+    soloCustomImage: null, // { dataUrl, label, imageData, dominantColors }
+    roomCustomImage: null, // { dataUrl, label }
     activePainting: null,
     activeWord: null,
+    activeCustomImage: null,
+    activeTargetImageData: null,
+    activeBrushStyle: 'pixel',
+    activeLiveReveal: false,
     activePalette: [],
     activeRgbPalette: [],
     activeDuration: 60,
@@ -630,12 +728,19 @@
     activePointillism: false,
     colorIndex: 0,
     brushIndex: 0,
+    customRadius: 5,
+    customColorHex: '#241d17',
+    customColorRgb: hexToRgb('#241d17'),
+    brushOpacity: 0.95,
+    eyedropperActive: false,
+    strokeSeed: 1,
     playerImageData: null,
     dirty: false,
+    dirtySinceLive: false,
     drawing: false,
     lastPt: null,
     hoverPt: null,
-    currentScore: 0,
+    currentGrade: { score: 0, color: 0, layout: 0, structure: 0, palette: 0, coverage: 0 },
     lastScoreCalcAt: 0,
     lastRenderedScore: -1,
     lastTickSecond: -1,
@@ -647,12 +752,16 @@
     gridCooldownUntil: 0,
     gridVisible: false,
     lastExportDataUrl: null,
+    lastHeatmapDataUrl: null,
+    showingHeatmap: false,
+    lastSoloRefDataUrl: null,
     lastSoloWordStats: null,
     lastMultiResults: null,
     lastWordId: null,
     rafId: 0,
     tickInterval: null,
     scorePushInterval: null,
+    liveFrameInterval: null,
     voteInterval: null,
     // Multiplayer
     ws: null,
@@ -661,16 +770,21 @@
     roomCode: null,
     playerId: null,
     isHost: false,
+    roomMaxPlayers: 8,
     roomSettings: {
       gameMode: 'forgery',
+      duelMode: false,
+      liveReveal: true,
       paintingId: 0,
       wordCategory: 'all',
       customWord: '',
+      brushStyle: 'oil',
       duration: 60,
       tinyBrush: false,
       pointillism: false,
     },
     roomPlayers: [],
+    opponentFrames: new Map(),
     voteEntries: [],
     myVotes: {},
     votesSubmitted: false,
@@ -678,38 +792,30 @@
   };
 
   // =========================================================================
-  // Helpers: i18n, Theme, Toast, Download
+  // Helpers
   // =========================================================================
   function t(key) {
     return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
   }
-
-  function paintingTitle(p) {
-    return state.lang === 'ku' ? p.titleKu : p.title;
+  function paintingTitle(p) { return state.lang === 'ku' ? p.titleKu : p.title; }
+  function paintingArtist(p) { return state.lang === 'ku' ? p.artistKu : p.artist; }
+  function wordMain(w) { return w ? (state.lang === 'ku' ? w.ku : w.en) : ''; }
+  function wordSub(w) { return (!w || w.en === w.ku) ? '' : (state.lang === 'ku' ? w.en : w.ku); }
+  function styleLabel(style) {
+    const map = { oil: 'styleOil', watercolor: 'styleWatercolor', acrylic: 'styleAcrylic', chalk: 'styleChalk', random: 'styleRandom' };
+    return t(map[style] || 'styleOil');
   }
-
-  function paintingArtist(p) {
-    return state.lang === 'ku' ? p.artistKu : p.artist;
-  }
-
-  function wordMain(w) {
-    if (!w) return '';
-    return state.lang === 'ku' ? w.ku : w.en;
-  }
-
-  function wordSub(w) {
-    if (!w || w.en === w.ku) return '';
-    return state.lang === 'ku' ? w.en : w.ku;
-  }
+  function currentBgHex() { return state.isNma ? RAW_BG_NMA_HEX : RAW_BG_HEX; }
+  function currentBgRgb() { return hexToRgb(currentBgHex()); }
 
   function isNmaName(raw) {
-    const clean = (raw || '').trim();
-    return clean.toLowerCase() === 'nma' || clean === 'نما';
+    const c = (raw || '').trim();
+    return c.toLowerCase() === 'nma' || c === 'نما';
   }
 
   let toastTimer = null;
-  function showToast(message, isError = false) {
-    dom.toast.textContent = message;
+  function showToast(msg, isError = false) {
+    dom.toast.textContent = msg;
     dom.toast.classList.toggle('error', isError);
     dom.toast.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
@@ -717,24 +823,17 @@
   }
 
   function applyThemeForName(name, announce = false) {
-    const shouldBeNma = isNmaName(name);
-    const changed = shouldBeNma !== state.isNma;
-    state.isNma = shouldBeNma;
-
-    if (shouldBeNma) {
-      document.documentElement.dataset.theme = 'nma';
-    } else {
-      delete document.documentElement.dataset.theme;
-    }
-
-    dom.nmaPreviewNote.classList.toggle('hidden', !shouldBeNma);
-
+    const shouldNma = isNmaName(name);
+    const changed = shouldNma !== state.isNma;
+    state.isNma = shouldNma;
+    if (shouldNma) document.documentElement.dataset.theme = 'nma';
+    else delete document.documentElement.dataset.theme;
+    dom.nmaPreviewNote.classList.toggle('hidden', !shouldNma);
     const label = (name || '').trim() || (state.lang === 'ku' ? 'هونەرمەند' : 'Artist');
     document.querySelectorAll('.player-pill-name').forEach((el) => {
-      el.textContent = shouldBeNma ? `✦ ${label}` : label;
+      el.textContent = shouldNma ? `✦ ${label}` : label;
     });
-
-    if (announce && shouldBeNma && changed) {
+    if (announce && shouldNma && changed) {
       SoundFX.purpleSparkle();
       showToast(t('nmaUnlocked'));
     }
@@ -744,10 +843,7 @@
     const cleaned = (raw || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
     state.playerName = cleaned;
     if (dom.inputName.value !== cleaned) dom.inputName.value = cleaned;
-    if (save) {
-      prefs.name = cleaned;
-      persistPrefs();
-    }
+    if (save) { prefs.name = cleaned; persistPrefs(); }
     applyThemeForName(cleaned, announce);
     if (syncServer && cleaned && state.roomCode && state.wsConnected) {
       sendWs({ type: 'set_name', name: cleaned });
@@ -761,15 +857,13 @@
     setTimeout(() => dom.welcomeNameInput.focus(), 40);
   }
 
-  function closeNameModal() {
-    dom.nameModal.classList.add('hidden');
-  }
+  function closeNameModal() { dom.nameModal.classList.add('hidden'); }
 
   function syncSoundButtons() {
     const full = SoundFX.muted ? t('sfxOff') : t('sfxOn');
     const short = SoundFX.muted ? t('sfxShortOff') : t('sfxShortOn');
-    document.querySelectorAll('.btn-sound-sync').forEach((btn) => {
-      btn.textContent = btn.id === 'btn-sound-game' ? short : full;
+    document.querySelectorAll('.btn-sound-sync').forEach((b) => {
+      b.textContent = b.id === 'btn-sound-game' ? short : full;
     });
   }
 
@@ -786,12 +880,21 @@
     dom.wsStatus.classList.toggle('online', state.wsConnected);
   }
 
+  function formatTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function slugify(str) {
+    return String(str || 'art').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artwork';
+  }
+
   function getGrade(score) {
-    if (score >= 88) return { label: t('gradeGrand'), color: '#2b8a3e' };
-    if (score >= 75) return { label: t('gradeFooler'), color: '#2f9e44' };
-    if (score >= 60) return { label: t('gradePassable'), color: '#b08900' };
-    if (score >= 42) return { label: t('gradeSquint'), color: '#d96b16' };
-    if (score >= 24) return { label: t('gradeModern'), color: '#c92a2a' };
+    if (score >= 85) return { label: t('gradeGrand'), color: '#2b8a3e' };
+    if (score >= 70) return { label: t('gradeFooler'), color: '#2f9e44' };
+    if (score >= 55) return { label: t('gradePassable'), color: '#b08900' };
+    if (score >= 38) return { label: t('gradeSquint'), color: '#d96b16' };
+    if (score >= 22) return { label: t('gradeModern'), color: '#c92a2a' };
     return { label: t('gradeShock'), color: '#8f1d1d' };
   }
 
@@ -802,19 +905,6 @@
     return { label: t('wordGradeTiny'), color: '#c92a2a' };
   }
 
-  function formatTime(sec) {
-    const s = Math.max(0, Math.ceil(sec));
-    const m = Math.floor(s / 60);
-    const rem = s % 60;
-    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-  }
-
-  function slugify(str) {
-    const s = String(str || 'art').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    return s || 'artwork';
-  }
-
-  // Export crisp 480x480 nearest-neighbor upscaled PNG
   function downloadPixelPng(dataUrl, filename) {
     if (!dataUrl) return;
     const img = new Image();
@@ -828,47 +918,127 @@
       a.click();
       showToast(t('downloaded'));
     };
-    img.onerror = () => {
-      const a = document.createElement('a');
-      a.download = filename;
-      a.href = dataUrl;
-      a.click();
-    };
     img.src = dataUrl;
   }
 
   function showView(name) {
     state.currentView = name;
-    for (const [k, el] of Object.entries(views)) {
-      el.classList.toggle('active', k === name);
-    }
+    for (const [k, el] of Object.entries(views)) el.classList.toggle('active', k === name);
     document.body.classList.toggle('in-game', name === 'game');
   }
 
   // =========================================================================
-  // Complete Language Application (EN / Kurdish Sorani RTL)
+  // Image Loading (Real Paintings + Custom Upload / URL)
+  // =========================================================================
+  function loadImageDataFromSrc(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        offCtx.clearRect(0, 0, SIZE, SIZE);
+        // Smart cover-crop square into 160x160
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) * 0.5;
+        const sy = (img.height - side) * 0.5;
+        offCtx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE);
+        resolve(offCtx.getImageData(0, 0, SIZE, SIZE));
+      };
+      img.onerror = () => reject(new Error('Image load failed'));
+      img.src = src;
+    });
+  }
+
+  async function ensurePaintingImageData(painting) {
+    if (paintingImageCache.has(painting.id)) return paintingImageCache.get(painting.id);
+    const imgData = await loadImageDataFromSrc(painting.src);
+    paintingImageCache.set(painting.id, imgData);
+    return imgData;
+  }
+
+  function compressImageDataToDataUrl(imageData) {
+    offCtx.putImageData(imageData, 0, 0);
+    let url = offCanvas.toDataURL('image/jpeg', 0.82);
+    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/webp', 0.72);
+    if (url.length > MAX_CUSTOM_LEN) url = offCanvas.toDataURL('image/jpeg', 0.58);
+    return url;
+  }
+
+  async function setCustomFromImageSource(src, label, target) {
+    showToast(t('toastLoadingImg'));
+    try {
+      const imgData = await loadImageDataFromSrc(src);
+      const dataUrl = compressImageDataToDataUrl(imgData);
+      const dominantColors = extractDominantColors(imgData, 8);
+      if (target === 'solo') {
+        state.soloCustomImage = { dataUrl, label, imageData: imgData, dominantColors };
+        syncCustomPreviews();
+        showToast(t('toastImgReady'));
+      } else {
+        if (!state.isHost) return;
+        sendWs({ type: 'set_custom_image', dataUrl, label });
+        showToast(t('toastImgReady'));
+      }
+    } catch {
+      showToast(t('toastImgErr'), true);
+    }
+  }
+
+  function handleCustomFileInput(file, target) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setCustomFromImageSource(reader.result, file.name.replace(/\.[^.]+$/, ''), target);
+    reader.onerror = () => showToast(t('toastImgErr'), true);
+    reader.readAsDataURL(file);
+  }
+
+  function handleFetchUrl(urlStr, target) {
+    const trimmed = (urlStr || '').trim();
+    if (!trimmed) return;
+    const proxyUrl = `./api/fetch-image?url=${encodeURIComponent(trimmed)}`;
+    let hostLabel = 'Web Image';
+    try { hostLabel = new URL(trimmed).hostname.replace(/^www\./, ''); } catch {}
+    setCustomFromImageSource(proxyUrl, hostLabel, target);
+  }
+
+  function pickRandomClassicForCustom(target) {
+    const p = PAINTINGS[Math.floor(Math.random() * PAINTINGS.length)];
+    setCustomFromImageSource(p.src, paintingTitle(p), target);
+  }
+
+  function syncCustomPreviews() {
+    if (state.soloCustomImage) {
+      dom.soloCustomPreview.src = state.soloCustomImage.dataUrl;
+      dom.soloCustomPreview.classList.remove('hidden');
+      dom.soloCustomEmpty.classList.add('hidden');
+    } else {
+      dom.soloCustomPreview.classList.add('hidden');
+      dom.soloCustomEmpty.classList.remove('hidden');
+    }
+
+    if (state.roomCustomImage && state.roomCustomImage.dataUrl) {
+      dom.lobbyCustomPreview.src = state.roomCustomImage.dataUrl;
+      dom.lobbyCustomPreview.classList.remove('hidden');
+      dom.lobbyCustomEmpty.classList.add('hidden');
+    } else {
+      dom.lobbyCustomPreview.classList.add('hidden');
+      dom.lobbyCustomEmpty.classList.remove('hidden');
+    }
+  }
+
+  // =========================================================================
+  // i18n
   // =========================================================================
   function applyLanguage(lang) {
     state.lang = lang === 'ku' ? 'ku' : 'en';
     prefs.lang = state.lang;
     persistPrefs();
-
     document.documentElement.lang = state.lang;
     document.documentElement.dir = state.lang === 'ku' ? 'rtl' : 'ltr';
     document.title = t('pageTitle');
 
-    document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.lang === state.lang);
-    });
-
-    document.querySelectorAll('[data-i18n]').forEach((el) => {
-      const key = el.dataset.i18n;
-      el.textContent = t(key);
-    });
-
-    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-      el.placeholder = t(el.dataset.i18nPlaceholder);
-    });
+    document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === state.lang));
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
 
     applyThemeForName(state.playerName, false);
     syncSoundButtons();
@@ -880,40 +1050,29 @@
       syncStudioLabels();
       updateGridHud(Date.now());
     }
-    if (state.currentView === 'vote') {
-      renderVoteHeader();
-      renderVotingGallery();
-    }
+    if (state.currentView === 'vote') { renderVoteHeader(); renderVotingGallery(); }
     if (state.currentView === 'results') {
-      if (state.mode === 'multi' && state.lastMultiResults) {
-        renderMultiResults(state.lastMultiResults);
-      } else if (state.mode === 'solo' && state.gameMode === 'word' && state.lastSoloWordStats) {
-        renderSoloWordResults(state.lastSoloWordStats);
-      } else if (state.mode === 'solo' && state.activePainting) {
-        dom.resultGradeStamp.textContent = getGrade(state.currentScore).label;
-        dom.resultOrigCaption.textContent = paintingTitle(state.activePainting);
-        dom.resultsHeading.textContent = t('resultsHeading');
-      }
+      if (state.mode === 'multi' && state.lastMultiResults) renderMultiResults(state.lastMultiResults);
+      else if (state.mode === 'solo' && state.gameMode === 'word' && state.lastSoloWordStats) renderSoloWordResults(state.lastSoloWordStats);
+      else if (state.mode === 'solo') renderSoloScoredMeta();
     }
   }
 
   // =========================================================================
-  // Home & Lobby Renderers
+  // Galleries & Lobby UI
   // =========================================================================
   function syncSoloModeUI() {
-    const isWord = state.soloConfig.gameMode === 'word';
-    dom.soloModeTabs.querySelectorAll('.mode-tab').forEach((btn) => {
-      const active = btn.dataset.mode === state.soloConfig.gameMode;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    dom.soloForgeryPane.classList.toggle('hidden', isWord);
-    dom.soloWordPane.classList.toggle('hidden', !isWord);
-    dom.btnSoloStart.textContent = isWord ? t('startWord') : t('startPainting');
+    const gm = state.soloConfig.gameMode;
+    dom.soloModeTabs.querySelectorAll('.mode-tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === gm));
+    dom.soloForgeryPane.classList.toggle('hidden', gm !== 'forgery');
+    dom.soloWordPane.classList.toggle('hidden', gm !== 'word');
+    dom.soloCustomPane.classList.toggle('hidden', gm !== 'custom');
+    dom.soloModifiersGroup.classList.toggle('hidden', gm === 'custom');
+    dom.btnSoloStart.textContent = gm === 'word' ? t('startWord') : gm === 'custom' ? t('startCustom') : t('startPainting');
 
-    dom.soloWordCats.querySelectorAll('.cat-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.cat === state.soloConfig.wordCategory);
-    });
+    dom.soloWordCats.querySelectorAll('.cat-btn').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.soloConfig.wordCategory));
+    dom.soloStylePicker.querySelectorAll('.style-btn').forEach((b) => b.classList.toggle('active', b.dataset.style === state.soloConfig.brushStyle));
+    syncCustomPreviews();
   }
 
   function renderPaletteDotsHtml(palette) {
@@ -927,14 +1086,11 @@
       btn.type = 'button';
       const selected = state.soloConfig.paintingId === p.id;
       btn.className = 'painting-card' + (selected ? ' selected' : '');
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', selected ? 'true' : 'false');
-
-      const best = bestScores[String(p.id)];
-      const bestText = typeof best === 'number' ? `${best.toFixed(1)}%` : t('noRecord');
+      const best = bestScores[`p${p.id}`];
+      const bestText = typeof best === 'number' ? `${best.toFixed(1)}` : t('noRecord');
 
       btn.innerHTML = `
-        <div class="thumb-wrap"><img class="pixel-img" src="${p.dataUrl}" alt="${paintingTitle(p)}"></div>
+        <div class="thumb-wrap"><img class="pixel-img" loading="lazy" src="${p.src}" alt="${paintingTitle(p)}"></div>
         <div class="card-meta">
           <span class="card-title" title="${paintingTitle(p)}">${paintingTitle(p)}</span>
           <div class="card-footer-row">
@@ -954,22 +1110,15 @@
 
   function renderLobbyGallery() {
     dom.lobbyGallery.innerHTML = '';
-
     const randBtn = document.createElement('button');
     randBtn.type = 'button';
     randBtn.className = 'painting-card' + (state.roomSettings.paintingId === 'random' ? ' selected' : '');
     randBtn.disabled = !state.isHost;
     randBtn.innerHTML = `
       <div class="thumb-wrap"><div class="thumb-random">?</div></div>
-      <div class="card-meta">
-        <span class="card-title">${t('randomTile')}</span>
-        <span class="card-best">${t('randomSub')}</span>
-      </div>
+      <div class="card-meta"><span class="card-title">${t('randomTile')}</span><span class="card-best">${t('randomSub')}</span></div>
     `;
-    randBtn.addEventListener('click', () => {
-      if (!state.isHost) return;
-      sendWs({ type: 'update_settings', paintingId: 'random' });
-    });
+    randBtn.addEventListener('click', () => { if (state.isHost) sendWs({ type: 'update_settings', paintingId: 'random' }); });
     dom.lobbyGallery.appendChild(randBtn);
 
     for (const p of PAINTINGS) {
@@ -978,11 +1127,8 @@
       btn.className = 'painting-card' + (state.roomSettings.paintingId === p.id ? ' selected' : '');
       btn.disabled = !state.isHost;
       btn.innerHTML = `
-        <div class="thumb-wrap"><img class="pixel-img" src="${p.dataUrl}" alt="${paintingTitle(p)}"></div>
-        <div class="card-meta">
-          <span class="card-title" title="${paintingTitle(p)}">${paintingTitle(p)}</span>
-          <span class="card-best">${paintingArtist(p)}</span>
-        </div>
+        <div class="thumb-wrap"><img class="pixel-img" loading="lazy" src="${p.src}" alt="${paintingTitle(p)}"></div>
+        <div class="card-meta"><span class="card-title" title="${paintingTitle(p)}">${paintingTitle(p)}</span><span class="card-best">${paintingArtist(p)}</span></div>
       `;
       btn.addEventListener('click', () => {
         if (!state.isHost) return;
@@ -995,17 +1141,17 @@
 
   function renderLobby() {
     dom.lobbyCode.textContent = state.roomCode || '----';
-    dom.lobbyCount.textContent = `${state.roomPlayers.length} / 8`;
+    dom.lobbyCount.textContent = `${state.roomPlayers.length} / ${state.roomMaxPlayers}`;
     dom.lobbyPlayers.innerHTML = '';
 
     for (const p of state.roomPlayers) {
       const li = document.createElement('li');
       const isMe = p.id === state.playerId;
       li.className = 'player-item' + (isMe ? ' is-me' : '');
-      const nameSpan = document.createElement('span');
+      const span = document.createElement('span');
       const prefix = isNmaName(p.name) ? '✦ ' : '';
-      nameSpan.textContent = isMe ? `${prefix}${p.name} ${t('youSuffix')}` : `${prefix}${p.name}`;
-      li.appendChild(nameSpan);
+      span.textContent = isMe ? `${prefix}${p.name} ${t('youSuffix')}` : `${prefix}${p.name}`;
+      li.appendChild(span);
       if (p.isHost) {
         const tag = document.createElement('span');
         tag.className = 'host-tag';
@@ -1018,29 +1164,47 @@
     dom.lobbyRoleHint.textContent = state.isHost ? t('hostRoleHint') : t('guestRoleHint');
     dom.lobbySetupBadge.textContent = state.isHost ? t('hostControls') : t('guestControls');
 
-    const isWord = state.roomSettings.gameMode === 'word';
-    dom.lobbyModeTabs.querySelectorAll('.mode-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.mode === state.roomSettings.gameMode);
-      btn.disabled = !state.isHost;
+    dom.lobbyFormatPills.querySelectorAll('.pill').forEach((b) => {
+      b.classList.toggle('active', (b.dataset.duel === 'true') === Boolean(state.roomSettings.duelMode));
+      b.disabled = !state.isHost;
     });
-    dom.lobbyForgeryPane.classList.toggle('hidden', isWord);
-    dom.lobbyWordPane.classList.toggle('hidden', !isWord);
-
-    dom.lobbyWordCats.querySelectorAll('.cat-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.cat === (state.roomSettings.wordCategory || 'all'));
-      btn.disabled = !state.isHost;
+    dom.lobbyRevealPills.querySelectorAll('.pill').forEach((b) => {
+      b.classList.toggle('active', (b.dataset.reveal === 'true') === Boolean(state.roomSettings.liveReveal));
+      b.disabled = !state.isHost;
     });
 
-    if (document.activeElement !== dom.lobbyCustomWord) {
-      dom.lobbyCustomWord.value = state.roomSettings.customWord || '';
-    }
+    const gm = state.roomSettings.gameMode || 'forgery';
+    dom.lobbyModeTabs.querySelectorAll('.mode-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === gm);
+      b.disabled = !state.isHost;
+    });
+    dom.lobbyForgeryPane.classList.toggle('hidden', gm !== 'forgery');
+    dom.lobbyWordPane.classList.toggle('hidden', gm !== 'word');
+    dom.lobbyCustomPane.classList.toggle('hidden', gm !== 'custom');
+    dom.lobbyModifiersGroup.classList.toggle('hidden', gm === 'custom');
+
+    dom.lobbyWordCats.querySelectorAll('.cat-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cat === (state.roomSettings.wordCategory || 'all'));
+      b.disabled = !state.isHost;
+    });
+    if (document.activeElement !== dom.lobbyCustomWord) dom.lobbyCustomWord.value = state.roomSettings.customWord || '';
     dom.lobbyCustomWord.disabled = !state.isHost;
 
-    dom.lobbyTimers.querySelectorAll('.pill').forEach((btn) => {
-      btn.classList.toggle('active', state.roomSettings.duration === Number(btn.dataset.duration));
-      btn.disabled = !state.isHost;
+    dom.lobbyStylePicker.querySelectorAll('.style-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.style === (state.roomSettings.brushStyle || 'oil'));
+      b.disabled = !state.isHost;
     });
+    dom.lobbyCustomFile.disabled = !state.isHost;
+    dom.lobbyUploadLabel.style.opacity = state.isHost ? '1' : '0.5';
+    dom.lobbyCustomUrl.disabled = !state.isHost;
+    dom.btnLobbyFetchUrl.disabled = !state.isHost;
+    dom.btnLobbyCustomRand.disabled = !state.isHost;
+    syncCustomPreviews();
 
+    dom.lobbyTimers.querySelectorAll('.pill').forEach((b) => {
+      b.classList.toggle('active', state.roomSettings.duration === Number(b.dataset.duration));
+      b.disabled = !state.isHost;
+    });
     dom.lobbyModTiny.checked = Boolean(state.roomSettings.tinyBrush);
     dom.lobbyModTiny.disabled = !state.isHost;
     dom.lobbyModPoint.checked = Boolean(state.roomSettings.pointillism);
@@ -1048,7 +1212,6 @@
 
     dom.btnLobbyStart.disabled = !state.isHost;
     dom.btnLobbyStart.textContent = state.isHost ? t('startRound') : t('waitingHostBtn');
-
     renderLobbyGallery();
   }
 
@@ -1057,9 +1220,28 @@
     scores.forEach((entry, idx) => {
       const pill = document.createElement('span');
       pill.className = 'standing-pill' + (entry.id === state.playerId ? ' me' : '');
-      pill.textContent = `#${idx + 1} ${entry.name}: ${Number(entry.score || 0).toFixed(1)}%`;
+      pill.textContent = `#${idx + 1} ${entry.name}: ${Number(entry.score || 0).toFixed(1)}`;
       dom.liveStandings.appendChild(pill);
     });
+  }
+
+  function renderMultiPeekStrip() {
+    dom.livePeekStrip.innerHTML = '';
+    for (const p of state.roomPlayers) {
+      if (p.id === state.playerId) continue;
+      const info = state.opponentFrames.get(p.id);
+      const card = document.createElement('div');
+      card.className = 'peek-mini-card';
+      const img = document.createElement('img');
+      img.className = 'pixel-img';
+      img.alt = p.name;
+      if (info && info.frame) img.src = info.frame;
+      const txt = document.createElement('span');
+      txt.textContent = `${p.name} (${Number((info && info.score) || 0).toFixed(0)})`;
+      card.appendChild(img);
+      card.appendChild(txt);
+      dom.livePeekStrip.appendChild(card);
+    }
   }
 
   // =========================================================================
@@ -1073,33 +1255,36 @@
 
   function drawGridOverlay(ctx, isTarget) {
     ctx.clearRect(0, 0, SIZE, SIZE);
-    const strokeMain = isTarget ? 'rgba(255,255,255,0.58)' : 'rgba(36,29,23,0.45)';
-    const strokeSub = isTarget ? 'rgba(255,255,255,0.24)' : 'rgba(36,29,23,0.18)';
-
-    ctx.strokeStyle = strokeSub;
+    ctx.strokeStyle = isTarget ? 'rgba(255,255,255,0.24)' : 'rgba(36,29,23,0.18)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = 20; i < SIZE; i += 20) {
-      ctx.moveTo(i + 0.5, 0);
-      ctx.lineTo(i + 0.5, SIZE);
-      ctx.moveTo(0, i + 0.5);
-      ctx.lineTo(SIZE, i + 0.5);
+      ctx.moveTo(i + 0.5, 0); ctx.lineTo(i + 0.5, SIZE);
+      ctx.moveTo(0, i + 0.5); ctx.lineTo(SIZE, i + 0.5);
     }
     ctx.stroke();
-
-    ctx.strokeStyle = strokeMain;
+    ctx.strokeStyle = isTarget ? 'rgba(255,255,255,0.58)' : 'rgba(36,29,23,0.45)';
     ctx.beginPath();
     for (const pos of [53, 80, 107]) {
-      ctx.moveTo(pos + 0.5, 0);
-      ctx.lineTo(pos + 0.5, SIZE);
-      ctx.moveTo(0, pos + 0.5);
-      ctx.lineTo(SIZE, pos + 0.5);
+      ctx.moveTo(pos + 0.5, 0); ctx.lineTo(pos + 0.5, SIZE);
+      ctx.moveTo(0, pos + 0.5); ctx.lineTo(SIZE, pos + 0.5);
     }
     ctx.stroke();
   }
 
   function activateGridAssist() {
     if (state.phase !== 'playing') return;
+    if (state.gameMode === 'custom') {
+      // In Custom Studio allow free toggle without strict cooldown!
+      if (state.gridVisible) clearGrids();
+      else {
+        state.gridVisible = true;
+        drawGridOverlay(targetGridCtx, true);
+        drawGridOverlay(paintGridCtx, false);
+        SoundFX.gridChime();
+      }
+      return;
+    }
     const now = Date.now();
     if (now < state.gridActiveUntil) return;
     if (now < state.gridCooldownUntil) {
@@ -1107,17 +1292,17 @@
       showToast(`${t('toastGridCd')} (${Math.ceil((state.gridCooldownUntil - now) / 1000)}s)`);
       return;
     }
-
     state.gridActiveUntil = now + GRID_ACTIVE_MS;
     state.gridCooldownUntil = state.gridActiveUntil + GRID_COOLDOWN_MS;
     state.gridVisible = true;
-    if (state.gameMode === 'forgery') drawGridOverlay(targetGridCtx, true);
+    if (state.gameMode !== 'word') drawGridOverlay(targetGridCtx, true);
     drawGridOverlay(paintGridCtx, false);
     SoundFX.gridChime();
     updateGridHud(now);
   }
 
   function updateGridHud(now) {
+    if (state.gameMode === 'custom') return;
     if (now < state.gridActiveUntil) {
       const rem = Math.max(0, state.gridActiveUntil - now);
       dom.btnGrid.classList.add('grid-active');
@@ -1144,15 +1329,13 @@
   }
 
   // =========================================================================
-  // Palette, Brushes & Cursor
+  // Tool Docks (Classic Strict & Full Custom Studio)
   // =========================================================================
   function renderPaletteButtons() {
     dom.paletteSwatches.innerHTML = '';
     const palette = state.activePalette;
     dom.paletteSwatches.classList.toggle('wide', palette.length > 6);
-    if (dom.paletteRange) {
-      dom.paletteRange.textContent = palette.length === 10 ? '[1–9, 0]' : `[1–${palette.length}]`;
-    }
+    if (dom.paletteRange) dom.paletteRange.textContent = palette.length === 10 ? '[1–9, 0]' : `[1–${palette.length}]`;
     palette.forEach((hex, idx) => {
       const keyLabel = idx === 9 ? '0' : String(idx + 1);
       const btn = document.createElement('button');
@@ -1160,42 +1343,67 @@
       btn.className = 'swatch-btn' + (state.colorIndex === idx ? ' active' : '');
       btn.style.backgroundColor = hex;
       btn.title = `${keyLabel}: ${hex}`;
-      btn.setAttribute('aria-label', `Color ${keyLabel}`);
       btn.innerHTML = `<span class="swatch-key">${keyLabel}</span>`;
       btn.addEventListener('click', () => selectColor(idx));
       dom.paletteSwatches.appendChild(btn);
     });
   }
 
+  function renderStudioSwatches(extracted) {
+    dom.studioSwatches.innerHTML = '';
+    const combined = [...extracted.slice(0, 8), ...STUDIO_PALETTE.slice(0, 12)];
+    combined.slice(0, 20).forEach((hex) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn';
+      btn.style.backgroundColor = hex;
+      btn.title = hex;
+      btn.addEventListener('click', () => setCustomColor(hex));
+      dom.studioSwatches.appendChild(btn);
+    });
+  }
+
+  function setCustomColor(hex) {
+    state.customColorHex = hex;
+    state.customColorRgb = hexToRgb(hex);
+    dom.customColorPicker.value = hex;
+    SoundFX.colorClick(1);
+    drawCursor();
+  }
+
   function selectColor(idx) {
+    if (state.gameMode === 'custom') return;
     if (idx < 0 || idx >= state.activePalette.length) return;
     if (state.colorIndex !== idx) {
       state.colorIndex = idx;
       SoundFX.colorClick(idx);
-      dom.paletteSwatches.querySelectorAll('.swatch-btn').forEach((el, i) => {
-        el.classList.toggle('active', i === idx);
-      });
+      dom.paletteSwatches.querySelectorAll('.swatch-btn').forEach((el, i) => el.classList.toggle('active', i === idx));
       drawCursor();
     }
   }
 
   function syncBrushUI() {
-    const locked = state.activeTinyBrush;
-    dom.brushControls.querySelectorAll('.brush-btn').forEach((btn, idx) => {
-      btn.classList.toggle('hidden', locked);
-      btn.classList.toggle('active', !locked && idx === state.brushIndex);
+    const locked = state.activeTinyBrush && state.gameMode !== 'custom';
+    dom.brushControls.querySelectorAll('.brush-btn').forEach((b, i) => {
+      b.classList.toggle('hidden', locked);
+      b.classList.toggle('active', !locked && i === state.brushIndex);
     });
     dom.tinyLockBadge.classList.toggle('hidden', !locked);
     drawCursor();
   }
 
   function selectBrush(idx) {
-    if (state.activeTinyBrush) {
-      SoundFX.blocked();
-      showToast(t('toastTinyLock'));
+    if (state.gameMode === 'custom') {
+      const sizeBtns = Array.from(dom.studioSizeBtns.querySelectorAll('.size-btn'));
+      const cur = sizeBtns.findIndex((b) => Number(b.dataset.radius) === state.customRadius);
+      const next = Math.max(0, Math.min(sizeBtns.length - 1, idx));
+      if (next !== cur) {
+        sizeBtns[next].click();
+      }
       return;
     }
-    const clamped = Math.max(0, Math.min(BRUSHES.length - 1, idx));
+    if (state.activeTinyBrush) { SoundFX.blocked(); showToast(t('toastTinyLock')); return; }
+    const clamped = Math.max(0, Math.min(BRUSH_RADII.length - 1, idx));
     if (clamped !== state.brushIndex) {
       state.brushIndex = clamped;
       SoundFX.brushClick(clamped);
@@ -1203,37 +1411,45 @@
     }
   }
 
-  function getActiveBrushRadius() {
-    return state.activeTinyBrush ? TINY_BRUSH.radius : BRUSHES[state.brushIndex].radius;
+  function getActiveRadius() {
+    if (state.gameMode === 'custom') return state.customRadius;
+    return state.activeTinyBrush ? TINY_RADIUS : BRUSH_RADII[state.brushIndex];
   }
 
-  function getActiveBrushMask() {
-    return state.activeTinyBrush ? TINY_MASK : BRUSH_MASKS[state.brushIndex];
+  function getActiveRgb() {
+    if (state.gameMode === 'custom') return state.customColorRgb;
+    return state.activeRgbPalette[state.colorIndex] || [20, 20, 20];
   }
 
   function drawCursor() {
     cursorCtx.clearRect(0, 0, SIZE, SIZE);
-    if (!state.hoverPt || state.phase !== 'playing' || !state.activePalette.length) return;
+    if (!state.hoverPt || state.phase !== 'playing') return;
     const { x, y } = state.hoverPt;
-    const r = getActiveBrushRadius();
-    const hex = state.activePalette[state.colorIndex];
-
+    if (state.eyedropperActive) {
+      cursorCtx.strokeStyle = '#111';
+      cursorCtx.lineWidth = 1.5;
+      cursorCtx.beginPath();
+      cursorCtx.moveTo(x - 5, y); cursorCtx.lineTo(x + 5, y);
+      cursorCtx.moveTo(x, y - 5); cursorCtx.lineTo(x, y + 5);
+      cursorCtx.stroke();
+      return;
+    }
+    const r = getActiveRadius();
+    const hex = state.gameMode === 'custom' ? state.customColorHex : state.activePalette[state.colorIndex];
     cursorCtx.save();
-    cursorCtx.strokeStyle = '#111111';
+    cursorCtx.strokeStyle = '#111';
     cursorCtx.lineWidth = 1.5;
     cursorCtx.beginPath();
     cursorCtx.arc(x + 0.5, y + 0.5, Math.max(1.5, r), 0, Math.PI * 2);
     cursorCtx.stroke();
-
-    cursorCtx.strokeStyle = '#ffffff';
+    cursorCtx.strokeStyle = '#fff';
     cursorCtx.lineWidth = 1;
     cursorCtx.beginPath();
     cursorCtx.arc(x + 0.5, y + 0.5, Math.max(0.8, r - 0.8), 0, Math.PI * 2);
     cursorCtx.stroke();
-
-    if (r >= 4) {
+    if (r >= 4 && hex) {
       cursorCtx.fillStyle = hex;
-      cursorCtx.globalAlpha = 0.35;
+      cursorCtx.globalAlpha = 0.3;
       cursorCtx.beginPath();
       cursorCtx.arc(x + 0.5, y + 0.5, r - 1, 0, Math.PI * 2);
       cursorCtx.fill();
@@ -1241,50 +1457,71 @@
     cursorCtx.restore();
   }
 
-  // =========================================================================
-  // Direct Pixel-Buffer Painting Engine
-  // =========================================================================
-  function stampAt(cx, cy) {
-    if (!state.playerImageData || !state.activeRgbPalette.length) return;
-    const data = state.playerImageData.data;
-    const mask = getActiveBrushMask();
-    const rgb = state.activeRgbPalette[state.colorIndex];
-    const cr = rgb[0];
-    const cg = rgb[1];
-    const cb = rgb[2];
+  function toggleEyedropper(forceVal) {
+    if (state.gameMode !== 'custom') return;
+    state.eyedropperActive = typeof forceVal === 'boolean' ? forceVal : !state.eyedropperActive;
+    dom.btnEyedropper.classList.toggle('active', state.eyedropperActive);
+    syncStudioLabels();
+    drawCursor();
+  }
 
-    for (let i = 0; i < mask.length; i += 2) {
-      const px = cx + mask[i];
-      const py = cy + mask[i + 1];
-      if (px < 0 || py < 0 || px >= SIZE || py >= SIZE) continue;
-      const idx = (py * SIZE + px) * 4;
-      data[idx] = cr;
-      data[idx + 1] = cg;
-      data[idx + 2] = cb;
-      data[idx + 3] = 255;
-    }
+  function sampleFromCanvas(canvasEl, e) {
+    const rect = canvasEl.getBoundingClientRect();
+    const x = Math.max(0, Math.min(SIZE - 1, Math.floor(((e.clientX - rect.left) / rect.width) * SIZE)));
+    const y = Math.max(0, Math.min(SIZE - 1, Math.floor(((e.clientY - rect.top) / rect.height) * SIZE)));
+    const px = canvasEl === dom.targetCanvas
+      ? targetCtx.getImageData(x, y, 1, 1).data
+      : paintCtx.getImageData(x, y, 1, 1).data;
+    const bg = currentBgRgb();
+    const a = px[3] / 255;
+    const r = Math.round(px[0] * a + bg[0] * (1 - a));
+    const g = Math.round(px[1] * a + bg[1] * (1 - a));
+    const b = Math.round(px[2] * a + bg[2] * (1 - a));
+    setCustomColor(rgbToHex(r, g, b));
+    toggleEyedropper(false);
+    showToast(t('toastSampled'));
+  }
+
+  // =========================================================================
+  // Painting Engine (uses SHARA_BRUSHES)
+  // =========================================================================
+  function stampAt(cx, cy, dx = 1, dy = 0) {
+    if (!state.playerImageData) return;
+    state.strokeSeed = (state.strokeSeed + 1) & 0xffff;
+    stampBrush({
+      data: state.playerImageData.data,
+      size: SIZE,
+      cx,
+      cy,
+      dx,
+      dy,
+      radius: getActiveRadius(),
+      rgb: getActiveRgb(),
+      opacity: state.gameMode === 'custom' ? state.brushOpacity : 1,
+      style: state.gameMode === 'custom' ? state.activeBrushStyle : 'pixel',
+      seed: state.strokeSeed,
+    });
     state.dirty = true;
+    state.dirtySinceLive = true;
   }
 
   function stampLine(x0, y0, x1, y1) {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
-    const step = Math.max(1, getActiveBrushRadius() * 0.45);
+    const step = Math.max(1, getActiveRadius() * 0.42);
     const steps = Math.max(1, Math.ceil(dist / step));
     for (let s = 0; s <= steps; s++) {
       const ratio = s / steps;
-      stampAt(Math.round(x0 + dx * ratio), Math.round(y0 + dy * ratio));
+      stampAt(Math.round(x0 + dx * ratio), Math.round(y0 + dy * ratio), dx, dy);
     }
   }
 
-  function getCanvasCoords(e) {
-    const rect = dom.paintCanvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - rect.left) / rect.width) * SIZE);
-    const y = Math.floor(((e.clientY - rect.top) / rect.height) * SIZE);
+  function getCoords(canvasEl, e) {
+    const rect = canvasEl.getBoundingClientRect();
     return {
-      x: Math.max(0, Math.min(SIZE - 1, x)),
-      y: Math.max(0, Math.min(SIZE - 1, y)),
+      x: Math.max(0, Math.min(SIZE - 1, Math.floor(((e.clientX - rect.left) / rect.width) * SIZE))),
+      y: Math.max(0, Math.min(SIZE - 1, Math.floor(((e.clientY - rect.top) / rect.height) * SIZE))),
     };
   }
 
@@ -1293,28 +1530,26 @@
     if (state.phase !== 'playing') return;
     e.preventDefault();
     SoundFX.ensure();
-    try {
-      dom.paintCanvas.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore unsupported capture
+    if (state.eyedropperActive) {
+      sampleFromCanvas(dom.paintCanvas, e);
+      return;
     }
-    const pt = getCanvasCoords(e);
+    try { dom.paintCanvas.setPointerCapture(e.pointerId); } catch {}
+    const pt = getCoords(dom.paintCanvas, e);
     state.drawing = true;
     state.lastPt = pt;
     state.hoverPt = pt;
-    stampAt(pt.x, pt.y);
+    stampAt(pt.x, pt.y, 1, 0);
     drawCursor();
   }
 
   function onPointerMove(e) {
-    const pt = getCanvasCoords(e);
+    const pt = getCoords(dom.paintCanvas, e);
     state.hoverPt = pt;
-    if (state.drawing && state.phase === 'playing') {
-      if (!state.activePointillism) {
-        if (state.lastPt) stampLine(state.lastPt.x, state.lastPt.y, pt.x, pt.y);
-        else stampAt(pt.x, pt.y);
-        state.lastPt = pt;
-      }
+    if (state.drawing && state.phase === 'playing' && !state.activePointillism) {
+      if (state.lastPt) stampLine(state.lastPt.x, state.lastPt.y, pt.x, pt.y);
+      else stampAt(pt.x, pt.y, 1, 0);
+      state.lastPt = pt;
     }
     drawCursor();
   }
@@ -1323,46 +1558,37 @@
     if (!state.drawing) return;
     state.drawing = false;
     state.lastPt = null;
-    try {
-      if (dom.paintCanvas.hasPointerCapture(e.pointerId)) {
-        dom.paintCanvas.releasePointerCapture(e.pointerId);
-      }
-    } catch {
-      // Ignore
-    }
+    try { if (dom.paintCanvas.hasPointerCapture(e.pointerId)) dom.paintCanvas.releasePointerCapture(e.pointerId); } catch {}
     if (state.phase === 'playing') {
       if (state.dirty) {
         paintCtx.putImageData(state.playerImageData, 0, 0);
         state.dirty = false;
       }
-      if (state.gameMode === 'forgery') {
-        computeAndUpdateScore(true);
-      }
+      if (state.gameMode !== 'word') computeAndUpdateScore(true, false);
     }
   }
 
-  function onPointerLeave() {
-    state.hoverPt = null;
-    drawCursor();
+  // =========================================================================
+  // Scoring (SHARA_GRADER 4-Metric Perceptual Engine)
+  // =========================================================================
+  function renderScoreHud(score) {
+    if (score === state.lastRenderedScore) return;
+    state.lastRenderedScore = score;
+    const g = getGrade(score);
+    dom.accuracyValue.textContent = `${score.toFixed(1)}`;
+    dom.accuracyFill.style.width = `${Math.min(100, Math.max(0, score))}%`;
+    dom.accuracyFill.style.backgroundColor = g.color;
+    dom.accuracyGrade.textContent = score === 0 ? '--' : g.label;
   }
 
-  // =========================================================================
-  // Scoring (Forgery RGB Euclidean & Solo Word Creativity Score)
-  // =========================================================================
-  function calculateAccuracy() {
-    if (!state.activePainting || !state.playerImageData) return 0;
-    const pData = state.playerImageData.data;
-    const tData = state.activePainting.imageData.data;
-    let sum = 0;
-    for (let i = 0; i < pData.length; i += 4) {
-      if (pData[i + 3] === 0) continue;
-      const dr = pData[i] - tData[i];
-      const dg = pData[i + 1] - tData[i + 1];
-      const db = pData[i + 2] - tData[i + 2];
-      const d = Math.sqrt(dr * dr + dg * dg + db * db);
-      if (d < DIST_THRESHOLD) sum += 1 - d / DIST_THRESHOLD;
-    }
-    return Math.round((sum / TOTAL_PIXELS) * 1000) / 10;
+  function computeAndUpdateScore(force = false, fastOnly = true) {
+    if (!state.activeTargetImageData || !state.playerImageData) return;
+    const now = performance.now();
+    if (!force && now - state.lastScoreCalcAt < SCORE_THROTTLE_MS) return;
+    state.lastScoreCalcAt = now;
+    const res = gradeArtwork(state.playerImageData, state.activeTargetImageData, currentBgRgb(), fastOnly);
+    state.currentGrade = res;
+    renderScoreHud(res.score);
   }
 
   function calculateWordCreativity() {
@@ -1371,111 +1597,106 @@
     let painted = 0;
     let edges = 0;
     const colorSet = new Set();
-
     for (let y = 0; y < SIZE; y++) {
       for (let x = 0; x < SIZE; x++) {
         const idx = (y * SIZE + x) * 4;
-        if (data[idx + 3] === 0) continue;
+        if (data[idx + 3] < 10) continue;
         painted++;
-        const rgbKey = (data[idx] << 16) | (data[idx + 1] << 8) | data[idx + 2];
-        colorSet.add(rgbKey);
+        colorSet.add((data[idx] << 16) | (data[idx + 1] << 8) | data[idx + 2]);
         if (x + 1 < SIZE) {
-          const nIdx = idx + 4;
-          if (data[nIdx + 3] === 0 || data[nIdx] !== data[idx] || data[nIdx + 1] !== data[idx + 1]) {
-            edges++;
-          }
+          const n = idx + 4;
+          if (data[n + 3] < 10 || data[n] !== data[idx] || data[n + 1] !== data[idx + 1]) edges++;
         }
       }
     }
-
-    if (painted === 0) return { score: 0, colorsUsed: 0, coveragePct: 0 };
-    const coverage = painted / TOTAL_PIXELS;
-    const colorsUsed = colorSet.size;
-    const covScore = Math.min(1, coverage / 0.28) * 40;
-    const colScore = Math.min(1, colorsUsed / 5) * 35;
-    const detailScore = Math.min(1, edges / 1400) * 25;
+    if (!painted) return { score: 0, colorsUsed: 0, coveragePct: 0 };
+    const cov = painted / (SIZE * SIZE);
     return {
-      score: Math.round(Math.min(100, covScore + colScore + detailScore)),
-      colorsUsed,
-      coveragePct: Math.round(coverage * 100),
+      score: Math.round(Math.min(100, Math.min(1, cov / 0.28) * 40 + Math.min(1, colorSet.size / 5) * 35 + Math.min(1, edges / 1400) * 25)),
+      colorsUsed: colorSet.size,
+      coveragePct: Math.round(cov * 100),
     };
   }
 
-  function renderScoreHud(score) {
-    if (score === state.lastRenderedScore) return;
-    state.lastRenderedScore = score;
-    const grade = getGrade(score);
-    dom.accuracyValue.textContent = `${score.toFixed(1)}%`;
-    dom.accuracyFill.style.width = `${Math.min(100, Math.max(0, score))}%`;
-    dom.accuracyFill.style.backgroundColor = grade.color;
-    dom.accuracyGrade.textContent = score === 0 ? '--' : grade.label;
-  }
-
-  function computeAndUpdateScore(force = false) {
-    const now = performance.now();
-    if (!force && now - state.lastScoreCalcAt < SCORE_THROTTLE_MS) return;
-    state.lastScoreCalcAt = now;
-    const score = calculateAccuracy();
-    state.currentScore = score;
-    renderScoreHud(score);
+  function renderMetricBars(container, metrics) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (!metrics) return;
+    const items = [
+      [t('metricColor'), metrics.color],
+      [t('metricLayout'), metrics.layout],
+      [t('metricStructure'), metrics.structure],
+      [t('metricPalette'), metrics.palette],
+    ];
+    for (const [label, val] of items) {
+      const row = document.createElement('div');
+      row.className = 'metric-row';
+      row.innerHTML = `
+        <div class="metric-row-head"><span>${label}</span><span class="keys-ltr">${Number(val || 0).toFixed(0)}</span></div>
+        <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:${Math.min(100, Math.max(0, Number(val || 0)))}%"></div></div>
+      `;
+      container.appendChild(row);
+    }
   }
 
   // =========================================================================
   // Round Lifecycle
   // =========================================================================
   function stopRoundTimers() {
-    if (state.rafId) {
-      cancelAnimationFrame(state.rafId);
-      state.rafId = 0;
-    }
-    if (state.tickInterval) {
-      clearInterval(state.tickInterval);
-      state.tickInterval = null;
-    }
-    if (state.scorePushInterval) {
-      clearInterval(state.scorePushInterval);
-      state.scorePushInterval = null;
-    }
-    if (state.voteInterval) {
-      clearInterval(state.voteInterval);
-      state.voteInterval = null;
-    }
+    if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = 0; }
+    if (state.tickInterval) { clearInterval(state.tickInterval); state.tickInterval = null; }
+    if (state.scorePushInterval) { clearInterval(state.scorePushInterval); state.scorePushInterval = null; }
+    if (state.liveFrameInterval) { clearInterval(state.liveFrameInterval); state.liveFrameInterval = null; }
+    if (state.voteInterval) { clearInterval(state.voteInterval); state.voteInterval = null; }
     state.drawing = false;
     state.lastPt = null;
   }
 
   function renderLoop() {
-    if (state.phase === 'idle' || state.phase === 'voting') {
-      state.rafId = 0;
-      return;
-    }
+    if (state.phase === 'idle' || state.phase === 'voting') { state.rafId = 0; return; }
     if (state.dirty && state.playerImageData) {
       paintCtx.putImageData(state.playerImageData, 0, 0);
       state.dirty = false;
-      if (state.gameMode === 'forgery') {
-        computeAndUpdateScore(false);
-      }
+      if (state.gameMode !== 'word') computeAndUpdateScore(false, true);
     }
     state.rafId = requestAnimationFrame(renderLoop);
   }
 
   function composeSnapshot() {
-    exportCtx.fillStyle = state.isNma ? RAW_BG_NMA_HEX : RAW_BG_HEX;
+    exportCtx.fillStyle = currentBgHex();
     exportCtx.fillRect(0, 0, SIZE, SIZE);
     exportCtx.drawImage(dom.paintCanvas, 0, 0);
     let url = exportCanvas.toDataURL('image/png');
-    if (url.length > MAX_SNAPSHOT_LEN) {
-      url = exportCanvas.toDataURL('image/webp', 0.85);
-    }
+    if (url.length > MAX_SNAPSHOT_LEN) url = exportCanvas.toDataURL('image/webp', 0.84);
     return url;
+  }
+
+  function composeLiveFrame() {
+    liveCtx.fillStyle = currentBgHex();
+    liveCtx.fillRect(0, 0, 80, 80);
+    liveCtx.drawImage(dom.paintCanvas, 0, 0, 80, 80);
+    return liveCanvas.toDataURL('image/webp', 0.58);
   }
 
   function syncStudioLabels() {
     const isWord = state.gameMode === 'word';
-    dom.studioStage.classList.toggle('word-layout', isWord);
+    const isCustom = state.gameMode === 'custom';
+    const isDuelLive = state.mode === 'multi' && state.activeLiveReveal && state.roomPlayers.length === 2;
+
+    dom.studioStage.classList.toggle('word-layout', isWord && !isDuelLive);
+    dom.studioStage.classList.toggle('triple-easel', !isWord && isDuelLive);
     dom.referenceEasel.classList.toggle('hidden', isWord);
+    dom.opponentEasel.classList.toggle('hidden', !isDuelLive);
+    dom.livePeekStrip.classList.toggle('hidden', !(state.mode === 'multi' && state.activeLiveReveal && state.roomPlayers.length > 2));
     dom.accuracyHud.classList.toggle('hidden', isWord);
     dom.wordPromptBanner.classList.toggle('hidden', !isWord);
+    dom.toolDock.classList.toggle('hidden', isCustom);
+    dom.customToolDock.classList.toggle('hidden', !isCustom);
+
+    if (isDuelLive) {
+      const opp = state.roomPlayers.find((p) => p.id !== state.playerId);
+      dom.opponentName.textContent = opp ? opp.name : 'Opponent';
+    }
 
     if (isWord && state.activeWord) {
       dom.gameTitle.textContent = t('modeWord');
@@ -1484,6 +1705,13 @@
       dom.wordPromptMain.textContent = wordMain(state.activeWord);
       dom.wordPromptSub.textContent = wordSub(state.activeWord);
       dom.canvasHint.textContent = state.activePointillism ? t('hintWordDots') : t('hintWordDrag');
+    } else if (isCustom && state.activeCustomImage) {
+      dom.gameTitle.textContent = state.activeCustomImage.label || t('modeCustom');
+      dom.gameArtist.textContent = styleLabel(state.activeBrushStyle);
+      dom.targetTitle.textContent = state.activeCustomImage.label || t('originalLabel');
+      dom.targetArtist.textContent = styleLabel(state.activeBrushStyle);
+      dom.activeStylePill.textContent = styleLabel(state.activeBrushStyle);
+      dom.canvasHint.textContent = state.eyedropperActive ? t('hintEyedrop') : t('hintCustom');
     } else if (state.activePainting) {
       dom.gameTitle.textContent = paintingTitle(state.activePainting);
       dom.gameArtist.textContent = paintingArtist(state.activePainting);
@@ -1493,74 +1721,120 @@
     }
 
     dom.gameModifiers.innerHTML = '';
-    if (state.activeTinyBrush) {
+    if (state.mode === 'multi' && !state.activeLiveReveal) {
+      dom.gameModifiers.innerHTML += `<span class="mod-chip">${t('blindBadge')}</span>`;
+    }
+    if (state.activeTinyBrush && !isCustom) {
       dom.gameModifiers.innerHTML += `<span class="mod-chip">${t('modTiny')}</span>`;
     }
-    if (state.activePointillism) {
+    if (state.activePointillism && !isCustom) {
       dom.gameModifiers.innerHTML += `<span class="mod-chip">${t('modPoint')}</span>`;
     }
   }
 
   function pickLocalWord(category) {
     const pool = category && category !== 'all' ? WORDS.filter((w) => w.category === category) : WORDS;
-    const candidates = pool.length > 1 ? pool.filter((w) => w.id !== state.lastWordId) : pool;
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)] || WORDS[0];
+    const cands = pool.length > 1 ? pool.filter((w) => w.id !== state.lastWordId) : pool;
+    const chosen = cands[Math.floor(Math.random() * cands.length)] || WORDS[0];
     state.lastWordId = chosen.id;
     return chosen;
   }
 
-  function startRound({ mode, gameMode, paintingId, word, duration, tinyBrush, pointillism, startsAt, endsAt }) {
+  async function startRound(cfg) {
     stopRoundTimers();
     clearGrids();
+    state.opponentFrames.clear();
+    dom.opponentImg.removeAttribute('src');
+    dom.opponentWaiting.classList.remove('hidden');
+    dom.opponentScore.textContent = '0.0';
+    state.eyedropperActive = false;
+    dom.btnEyedropper.classList.remove('active');
 
-    state.mode = mode;
-    state.gameMode = gameMode === 'word' ? 'word' : 'forgery';
-    state.activeDuration = duration;
-    state.activeTinyBrush = Boolean(tinyBrush);
-    state.activePointillism = Boolean(pointillism);
+    state.mode = cfg.mode;
+    state.gameMode = cfg.gameMode || 'forgery';
+    state.activeDuration = cfg.duration;
+    state.activeTinyBrush = Boolean(cfg.tinyBrush) && state.gameMode !== 'custom';
+    state.activePointillism = Boolean(cfg.pointillism) && state.gameMode !== 'custom';
+    state.activeLiveReveal = Boolean(cfg.liveReveal);
+    state.activeBrushStyle = state.gameMode === 'custom'
+      ? (cfg.brushStyle === 'random' ? CONCRETE_STYLES[Math.floor(Math.random() * CONCRETE_STYLES.length)] : (cfg.brushStyle || 'oil'))
+      : 'pixel';
+
     state.colorIndex = 0;
     state.brushIndex = 0;
-    state.currentScore = 0;
+    state.currentGrade = { score: 0, color: 0, layout: 0, structure: 0, palette: 0, coverage: 0 };
     state.lastRenderedScore = -1;
     state.lastScoreCalcAt = 0;
     state.lastTickSecond = -1;
     state.gridActiveUntil = 0;
     state.gridCooldownUntil = 0;
-    state.roundStartsAt = startsAt;
-    state.roundEndsAt = endsAt;
-    state.phase = 'countdown';
+    state.roundStartsAt = cfg.startsAt;
+    state.roundEndsAt = cfg.endsAt;
 
     if (state.gameMode === 'word') {
       state.activePainting = null;
-      state.activeWord = word || pickLocalWord(state.soloConfig.wordCategory);
+      state.activeCustomImage = null;
+      state.activeTargetImageData = null;
+      state.activeWord = cfg.word || pickLocalWord(state.soloConfig.wordCategory);
       state.activePalette = FREE_PALETTE;
       state.activeRgbPalette = FREE_RGB;
-    } else {
-      const painting = PAINTINGS[paintingId] || PAINTINGS[0];
-      state.activePainting = painting;
+    } else if (state.gameMode === 'custom') {
+      state.activePainting = null;
       state.activeWord = null;
-      state.activePalette = painting.palette;
-      state.activeRgbPalette = painting.rgbPalette;
-      targetCtx.putImageData(painting.imageData, 0, 0);
+      const customObj = cfg.customImage || state.soloCustomImage;
+      if (!customObj || !customObj.dataUrl) {
+        showToast(t('toastNeedCustomImg'), true);
+        return;
+      }
+      state.activeCustomImage = customObj;
+      const imgData = customObj.imageData || await loadImageDataFromSrc(customObj.dataUrl);
+      state.activeTargetImageData = imgData;
+      targetCtx.putImageData(imgData, 0, 0);
+      const extracted = customObj.dominantColors || extractDominantColors(imgData, 8);
+      renderStudioSwatches(extracted);
+      setCustomColor(extracted[0] || '#241d17');
+      state.lastSoloRefDataUrl = customObj.dataUrl;
+    } else {
+      const p = PAINTINGS[cfg.paintingId] || PAINTINGS[0];
+      state.activePainting = p;
+      state.activeCustomImage = null;
+      state.activeWord = null;
+      state.activePalette = p.palette;
+      state.activeRgbPalette = p.palette.map(hexToRgb);
+      try {
+        const imgData = await ensurePaintingImageData(p);
+        state.activeTargetImageData = imgData;
+        targetCtx.putImageData(imgData, 0, 0);
+      } catch {
+        showToast(t('toastImgErr'), true);
+        return;
+      }
+      state.lastSoloRefDataUrl = p.src;
     }
 
     state.playerImageData = paintCtx.createImageData(SIZE, SIZE);
     paintCtx.putImageData(state.playerImageData, 0, 0);
     state.dirty = false;
+    state.dirtySinceLive = false;
+    state.phase = 'countdown';
 
     syncStudioLabels();
-    dom.liveStandings.classList.toggle('hidden', !(mode === 'multi' && state.gameMode === 'forgery'));
-    if (mode === 'multi' && state.gameMode === 'forgery') {
+    dom.liveStandings.classList.toggle('hidden', !(state.mode === 'multi' && state.gameMode !== 'word' && !state.activeLiveReveal));
+    if (state.mode === 'multi' && state.gameMode !== 'word' && !state.activeLiveReveal) {
       renderStandings(state.roomPlayers.map((p) => ({ id: p.id, name: p.name, score: 0 })));
     }
+    if (state.mode === 'multi' && state.activeLiveReveal && state.roomPlayers.length > 2) {
+      renderMultiPeekStrip();
+    }
 
-    renderPaletteButtons();
-    syncBrushUI();
+    if (state.gameMode !== 'custom') {
+      renderPaletteButtons();
+      syncBrushUI();
+      updateGridHud(Date.now());
+    }
     renderScoreHud(0);
     dom.timerHud.classList.remove('urgent');
-    dom.timerDisplay.textContent = formatTime(duration);
-    updateGridHud(Date.now());
-
+    dom.timerDisplay.textContent = formatTime(state.activeDuration);
     dom.countdownOverlay.classList.remove('hidden');
     dom.countdownText.textContent = '3';
     SoundFX.countdown(3);
@@ -1568,117 +1842,116 @@
     showView('game');
     state.rafId = requestAnimationFrame(renderLoop);
 
-    let lastCountdownNum = 3;
+    let lastNum = 3;
     const syncClock = () => {
-      const serverNow = Date.now() + (mode === 'multi' ? state.serverOffsetMs : 0);
-
+      const now = Date.now() + (state.mode === 'multi' ? state.serverOffsetMs : 0);
       if (state.phase === 'countdown') {
-        const msToStart = state.roundStartsAt - serverNow;
-        if (msToStart <= 0) {
+        const left = state.roundStartsAt - now;
+        if (left <= 0) {
           state.phase = 'playing';
           dom.countdownText.textContent = t('paintGo');
           SoundFX.countdown(0);
-          setTimeout(() => {
-            if (state.phase === 'playing') {
-              dom.countdownOverlay.classList.add('hidden');
+          setTimeout(() => { if (state.phase === 'playing') dom.countdownOverlay.classList.add('hidden'); }, 420);
+          if (state.mode === 'multi') {
+            if (state.gameMode !== 'word') {
+              state.scorePushInterval = setInterval(() => {
+                if (state.phase === 'playing') sendWs({ type: 'score', score: state.currentGrade.score });
+              }, 900);
             }
-          }, 420);
-          if (mode === 'multi' && state.gameMode === 'forgery') {
-            state.scorePushInterval = setInterval(() => {
-              if (state.phase === 'playing') {
-                sendWs({ type: 'score', score: state.currentScore });
-              }
-            }, 900);
+            if (state.activeLiveReveal) {
+              state.liveFrameInterval = setInterval(() => {
+                if (state.phase === 'playing' && state.dirtySinceLive) {
+                  state.dirtySinceLive = false;
+                  sendWs({ type: 'live_frame', frame: composeLiveFrame() });
+                }
+              }, LIVE_FRAME_INTERVAL_MS);
+            }
           }
           drawCursor();
         } else {
-          const n = Math.ceil(msToStart / 1000);
-          if (n !== lastCountdownNum) {
-            lastCountdownNum = n;
-            dom.countdownText.textContent = String(n);
-            SoundFX.countdown(n);
-          }
+          const n = Math.ceil(left / 1000);
+          if (n !== lastNum) { lastNum = n; dom.countdownText.textContent = String(n); SoundFX.countdown(n); }
         }
         return;
       }
-
       if (state.phase === 'playing') {
-        const msLeft = Math.max(0, state.roundEndsAt - serverNow);
+        const msLeft = Math.max(0, state.roundEndsAt - now);
         const secLeft = Math.ceil(msLeft / 1000);
         dom.timerDisplay.textContent = formatTime(msLeft / 1000);
         updateGridHud(Date.now());
-
         if (secLeft <= 10 && secLeft > 0) {
           dom.timerHud.classList.add('urgent');
-          if (secLeft !== state.lastTickSecond) {
-            state.lastTickSecond = secLeft;
-            SoundFX.tick(secLeft <= 3);
-          }
+          if (secLeft !== state.lastTickSecond) { state.lastTickSecond = secLeft; SoundFX.tick(secLeft <= 3); }
         } else {
           dom.timerHud.classList.remove('urgent');
         }
-
         if (msLeft <= 0) {
-          if (mode === 'solo') {
+          if (state.mode === 'solo') {
             if (state.gameMode === 'word') finishSoloWordRound();
-            else finishSoloForgeryRound();
+            else finishSoloScoredRound();
           } else {
             submitMultiRound();
           }
         }
       }
     };
-
     state.tickInterval = setInterval(syncClock, 100);
     syncClock();
   }
 
-  function finishSoloForgeryRound() {
-    if (state.phase === 'idle') return;
-    if (state.dirty) {
-      paintCtx.putImageData(state.playerImageData, 0, 0);
-      state.dirty = false;
+  function renderSoloScoredMeta() {
+    const isCustom = state.gameMode === 'custom';
+    const grade = getGrade(state.currentGrade.score);
+    dom.resultsHeading.textContent = t('resultsHeading');
+    if (isCustom && state.activeCustomImage) {
+      dom.resultsMeta.textContent = `${state.activeCustomImage.label} • ${styleLabel(state.activeBrushStyle)} • ${state.activeDuration}s`;
+      dom.resultOrigCaption.textContent = state.activeCustomImage.label;
+    } else if (state.activePainting) {
+      dom.resultsMeta.textContent = `${paintingTitle(state.activePainting)} (${paintingArtist(state.activePainting)}) • ${state.activeDuration}s`;
+      dom.resultOrigCaption.textContent = paintingTitle(state.activePainting);
     }
-    computeAndUpdateScore(true);
-    const finalScore = state.currentScore;
-    const snapshot = composeSnapshot();
-    state.lastExportDataUrl = snapshot;
-    const painting = state.activePainting;
+    dom.resultGradeStamp.textContent = grade.label;
+    dom.btnToggleHeatmap.textContent = state.showingHeatmap ? t('heatmapHide') : t('heatmapToggle');
+    dom.btnSoloNext.classList.toggle('hidden', isCustom);
+    renderMetricBars(dom.resultMetrics, state.currentGrade);
+  }
+
+  function finishSoloScoredRound() {
+    if (state.phase === 'idle') return;
+    if (state.dirty) { paintCtx.putImageData(state.playerImageData, 0, 0); state.dirty = false; }
+    computeAndUpdateScore(true, false);
+    state.lastExportDataUrl = composeSnapshot();
+    state.lastHeatmapDataUrl = buildHeatmapDataUrl(state.playerImageData, state.activeTargetImageData, currentBgRgb());
+    state.showingHeatmap = false;
 
     state.phase = 'idle';
     stopRoundTimers();
     clearGrids();
     SoundFX.timeUpChord();
 
-    const record = saveBestScore(painting.id, finalScore);
-    if (record.isNew && finalScore >= 15) {
-      setTimeout(() => SoundFX.newBest(), 650);
-    }
-
-    const grade = getGrade(finalScore);
-    dom.resultsHeading.textContent = t('resultsHeading');
-    dom.resultsMeta.textContent = `${paintingTitle(painting)} (${paintingArtist(painting)}) • ${state.activeDuration}s`;
-
+    const finalScore = state.currentGrade.score;
+    const g = getGrade(finalScore);
     dom.resultsSolo.classList.remove('hidden');
     dom.resultsSoloWord.classList.add('hidden');
     dom.resultsMulti.classList.add('hidden');
 
-    dom.resultOrigImg.src = painting.dataUrl;
-    dom.resultOrigCaption.textContent = paintingTitle(painting);
-    dom.resultPlayerImg.src = snapshot;
-    dom.resultPlayerCaption.textContent = `${finalScore.toFixed(1)}%`;
-    dom.resultScoreBig.textContent = `${finalScore.toFixed(1)}%`;
-    dom.resultScoreBig.style.color = grade.color;
-    dom.resultGradeStamp.textContent = grade.label;
+    dom.resultOrigImg.src = state.lastSoloRefDataUrl;
+    dom.resultPlayerImg.src = state.lastExportDataUrl;
+    dom.resultPlayerCaption.textContent = `${finalScore.toFixed(1)} / 100`;
+    dom.resultScoreBig.textContent = finalScore.toFixed(1);
+    dom.resultScoreBig.style.color = g.color;
 
-    if (record.isNew) {
-      dom.resultBestBadge.textContent = `${t('newBest')} ${record.best.toFixed(1)}%`;
-      dom.resultBestBadge.classList.add('new-best');
+    if (state.gameMode === 'forgery' && state.activePainting) {
+      const rec = saveBestScore(`p${state.activePainting.id}`, finalScore);
+      if (rec.isNew && finalScore >= 15) setTimeout(() => SoundFX.newBest(), 650);
+      dom.resultBestBadge.textContent = rec.isNew ? `${t('newBest')} ${rec.best.toFixed(1)}` : `${t('personalBest')}: ${rec.best.toFixed(1)}`;
+      dom.resultBestBadge.classList.toggle('new-best', rec.isNew);
     } else {
-      dom.resultBestBadge.textContent = `${t('personalBest')}: ${record.best.toFixed(1)}%`;
+      dom.resultBestBadge.textContent = styleLabel(state.activeBrushStyle);
       dom.resultBestBadge.classList.remove('new-best');
     }
 
+    renderSoloScoredMeta();
     renderSoloGallery();
     showView('results');
   }
@@ -1691,7 +1964,6 @@
     dom.resultsSolo.classList.add('hidden');
     dom.resultsSoloWord.classList.remove('hidden');
     dom.resultsMulti.classList.add('hidden');
-
     dom.swEmoji.textContent = w.emoji || '✏️';
     dom.swWord.textContent = wordMain(w);
     dom.swWordSub.textContent = wordSub(w);
@@ -1706,10 +1978,7 @@
 
   function finishSoloWordRound() {
     if (state.phase === 'idle') return;
-    if (state.dirty) {
-      paintCtx.putImageData(state.playerImageData, 0, 0);
-      state.dirty = false;
-    }
+    if (state.dirty) { paintCtx.putImageData(state.playerImageData, 0, 0); state.dirty = false; }
     const stats = calculateWordCreativity();
     state.lastSoloWordStats = stats;
     state.lastExportDataUrl = composeSnapshot();
@@ -1717,7 +1986,6 @@
     stopRoundTimers();
     clearGrids();
     SoundFX.timeUpChord();
-
     renderSoloWordResults(stats);
     showView('results');
   }
@@ -1725,38 +1993,39 @@
   function submitMultiRound() {
     if (state.phase === 'submitting' || state.phase === 'idle') return;
     state.phase = 'submitting';
-    if (state.dirty) {
-      paintCtx.putImageData(state.playerImageData, 0, 0);
-      state.dirty = false;
-    }
+    if (state.dirty) { paintCtx.putImageData(state.playerImageData, 0, 0); state.dirty = false; }
     let score = 0;
+    let metrics = null;
     if (state.gameMode === 'word') {
       score = calculateWordCreativity().score;
     } else {
-      computeAndUpdateScore(true);
-      score = state.currentScore;
+      computeAndUpdateScore(true, false);
+      score = state.currentGrade.score;
+      metrics = {
+        color: state.currentGrade.color,
+        layout: state.currentGrade.layout,
+        structure: state.currentGrade.structure,
+        palette: state.currentGrade.palette,
+      };
     }
     const snapshot = composeSnapshot();
     state.lastExportDataUrl = snapshot;
     stopRoundTimers();
     clearGrids();
-
     SoundFX.timeUpChord();
     dom.countdownOverlay.classList.remove('hidden');
     dom.countdownText.textContent = t('timesUp');
-
-    sendWs({ type: 'submit', score, snapshot });
+    sendWs({ type: 'submit', score, metrics, snapshot });
   }
 
   // =========================================================================
-  // Multiplayer Draw the Word Voting UI
+  // Voting UI (Word Mode)
   // =========================================================================
   function renderVoteHeader() {
-    const w = state.activeWord;
-    if (w) {
-      dom.voteWordEmoji.textContent = w.emoji || '✏️';
-      dom.voteWordText.textContent = wordMain(w);
-      dom.voteWordSub.textContent = wordSub(w);
+    if (state.activeWord) {
+      dom.voteWordEmoji.textContent = state.activeWord.emoji || '✏️';
+      dom.voteWordText.textContent = wordMain(state.activeWord);
+      dom.voteWordSub.textContent = wordSub(state.activeWord);
     }
   }
 
@@ -1765,7 +2034,6 @@
     for (const entry of state.voteEntries) {
       const card = document.createElement('div');
       card.className = 'vote-card';
-
       const imgWrap = document.createElement('div');
       imgWrap.className = 'rank-img-wrap';
       if (entry.snapshot) {
@@ -1780,11 +2048,9 @@
         miss.textContent = t('noCanvas');
         imgWrap.appendChild(miss);
       }
-
       const nameDiv = document.createElement('div');
       nameDiv.className = 'rank-name';
       nameDiv.textContent = entry.id === state.playerId ? `${entry.name} ${t('youSuffix')}` : entry.name;
-
       card.appendChild(imgWrap);
       card.appendChild(nameDiv);
 
@@ -1803,7 +2069,6 @@
           btn.className = 'star-btn' + (s <= chosen ? ' lit' : '');
           btn.textContent = '★';
           btn.disabled = state.votesSubmitted;
-          btn.setAttribute('aria-label', `${s} stars for ${entry.name}`);
           btn.addEventListener('click', () => {
             if (state.votesSubmitted) return;
             state.myVotes[entry.id] = s;
@@ -1815,10 +2080,8 @@
         }
         card.appendChild(starRow);
       }
-
       dom.voteGallery.appendChild(card);
     }
-
     dom.btnSubmitVotes.disabled = state.votesSubmitted;
     dom.btnSubmitVotes.classList.toggle('hidden', state.votesSubmitted);
     dom.voteWaitNote.classList.toggle('hidden', !state.votesSubmitted);
@@ -1828,38 +2091,34 @@
     stopRoundTimers();
     clearGrids();
     dom.countdownOverlay.classList.add('hidden');
-
-    if (typeof msg.serverNow === 'number') {
-      state.serverOffsetMs = msg.serverNow - Date.now();
-    }
+    if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
     state.phase = 'voting';
     state.activeWord = msg.word || state.activeWord;
     state.voteEntries = msg.entries || [];
     state.myVotes = {};
     state.votesSubmitted = false;
     state.votingEndsAt = msg.endsAt;
-
     renderVoteHeader();
     dom.voteProgress.textContent = `0 / ${state.voteEntries.length} ${t('votedCount')}`;
     renderVotingGallery();
     showView('vote');
-
-    const tickVote = () => {
-      const serverNow = Date.now() + state.serverOffsetMs;
-      const msLeft = Math.max(0, state.votingEndsAt - serverNow);
-      dom.voteTimer.textContent = formatTime(msLeft / 1000);
+    const tick = () => {
+      const now = Date.now() + state.serverOffsetMs;
+      dom.voteTimer.textContent = formatTime(Math.max(0, state.votingEndsAt - now) / 1000);
     };
-    tickVote();
-    state.voteInterval = setInterval(tickVote, 200);
+    tick();
+    state.voteInterval = setInterval(tick, 200);
   }
 
   // =========================================================================
-  // Multiplayer Results Renderer (with Download PNG on EVERY card!)
+  // Multiplayer Results (Winner Banner + 4-Metric Mini Bars + PNG Download)
   // =========================================================================
   function renderMultiResults(msg) {
     state.lastMultiResults = msg;
     const isWord = msg.gameMode === 'word';
+    const isCustom = msg.gameMode === 'custom';
     const settings = msg.settings || {};
+    const ranks = msg.rankings || [];
 
     dom.resultsSolo.classList.add('hidden');
     dom.resultsSoloWord.classList.add('hidden');
@@ -1870,6 +2129,24 @@
     dom.multiOrigCard.classList.toggle('hidden', isWord);
     dom.multiResultsLayout.classList.toggle('no-orig', isWord);
 
+    // Winner Crown Banner
+    if (ranks.length >= 2) {
+      dom.winnerBanner.classList.remove('hidden');
+      const r0 = ranks[0];
+      const r1 = ranks[1];
+      if (isWord) {
+        dom.winnerBanner.textContent = r0.points === r1.points
+          ? t('tieBanner')
+          : `🏆 ${r0.name} ${t('winsBy')} — ${r0.points} vs ${r1.points} ${t('ptsUnit')}!`;
+      } else {
+        dom.winnerBanner.textContent = r0.score === r1.score
+          ? t('tieBanner')
+          : `🏆 ${r0.name} ${t('winsBy')} — ${Number(r0.score).toFixed(1)} vs ${Number(r1.score).toFixed(1)} (+${Number(msg.winnerMargin || 0).toFixed(1)})!`;
+      }
+    } else {
+      dom.winnerBanner.classList.add('hidden');
+    }
+
     let fileLabel = 'sharaart';
     if (isWord) {
       const w = msg.word || state.activeWord;
@@ -1878,17 +2155,21 @@
       dom.mwWordSub.textContent = wordSub(w);
       dom.resultsMeta.textContent = `${wordMain(w)} • ${settings.duration || state.activeDuration}s`;
       fileLabel = slugify(w ? w.en : 'word');
+    } else if (isCustom && msg.customImage) {
+      dom.multiOrigImg.src = msg.customImage.dataUrl;
+      dom.multiOrigCaption.textContent = `${msg.customImage.label}`;
+      dom.resultsMeta.textContent = `${msg.customImage.label} • ${styleLabel(msg.brushStyle)} • ${settings.duration || state.activeDuration}s`;
+      fileLabel = slugify(msg.customImage.label);
     } else {
-      const painting = PAINTINGS[msg.paintingId] || state.activePainting || PAINTINGS[0];
-      dom.multiOrigImg.src = painting.dataUrl;
-      dom.multiOrigCaption.textContent = paintingTitle(painting);
-      dom.resultsMeta.textContent = `${paintingTitle(painting)} (${paintingArtist(painting)}) • ${settings.duration || state.activeDuration}s`;
-      fileLabel = slugify(painting.title);
+      const p = PAINTINGS[msg.paintingId] || state.activePainting || PAINTINGS[0];
+      dom.multiOrigImg.src = p.src;
+      dom.multiOrigCaption.textContent = paintingTitle(p);
+      dom.resultsMeta.textContent = `${paintingTitle(p)} (${paintingArtist(p)}) • ${settings.duration || state.activeDuration}s`;
+      fileLabel = slugify(p.title);
     }
 
     dom.resultsGallery.innerHTML = '';
-
-    for (const entry of msg.rankings || []) {
+    for (const entry of ranks) {
       const card = document.createElement('div');
       card.className = 'rank-card' + (entry.rank <= 3 ? ` rank-${entry.rank}` : '');
 
@@ -1899,9 +2180,7 @@
       medal.textContent = entry.rank === 1 ? '👑 #1' : `#${entry.rank}`;
       const score = document.createElement('span');
       score.className = 'rank-score';
-      score.textContent = isWord
-        ? `${entry.points || 0} ${t('ptsUnit')}`
-        : `${Number(entry.score || 0).toFixed(1)}%`;
+      score.textContent = isWord ? `${entry.points || 0} ${t('ptsUnit')}` : `${Number(entry.score || 0).toFixed(1)} / 100`;
       head.appendChild(medal);
       head.appendChild(score);
 
@@ -1920,6 +2199,21 @@
         imgWrap.appendChild(miss);
       }
 
+      card.appendChild(head);
+      card.appendChild(imgWrap);
+
+      if (!isWord && entry.metrics) {
+        const mini = document.createElement('div');
+        mini.className = 'card-metrics-mini';
+        mini.innerHTML = `
+          <span>${t('metricColor')}<b>${Number(entry.metrics.color).toFixed(0)}</b></span>
+          <span>${t('metricLayout')}<b>${Number(entry.metrics.layout).toFixed(0)}</b></span>
+          <span>${t('metricStructure')}<b>${Number(entry.metrics.structure).toFixed(0)}</b></span>
+          <span>${t('metricPalette')}<b>${Number(entry.metrics.palette).toFixed(0)}</b></span>
+        `;
+        card.appendChild(mini);
+      }
+
       const foot = document.createElement('div');
       foot.className = 'rank-foot';
       const nameWrap = document.createElement('div');
@@ -1928,7 +2222,6 @@
       nameEl.className = 'rank-name';
       nameEl.textContent = entry.id === state.playerId ? `${entry.name} ${t('youSuffix')}` : entry.name;
       nameWrap.appendChild(nameEl);
-
       if (isWord && entry.voteCount > 0) {
         const sub = document.createElement('div');
         sub.className = 'rank-sub';
@@ -1942,32 +2235,15 @@
         dlBtn.type = 'button';
         dlBtn.className = 'btn btn-small';
         dlBtn.textContent = `⬇ ${t('dlShort')}`;
-        dlBtn.title = t('downloadPng');
         dlBtn.addEventListener('click', () => {
           downloadPixelPng(entry.snapshot, `sharaart-${fileLabel}-${slugify(entry.name)}.png`);
         });
         foot.appendChild(dlBtn);
       }
-
-      card.appendChild(head);
-      card.appendChild(imgWrap);
       card.appendChild(foot);
       dom.resultsGallery.appendChild(card);
     }
 
-    syncMultiResultButtons();
-  }
-
-  function showMultiResults(msg) {
-    state.phase = 'idle';
-    stopRoundTimers();
-    clearGrids();
-    dom.countdownOverlay.classList.add('hidden');
-    renderMultiResults(msg);
-    showView('results');
-  }
-
-  function syncMultiResultButtons() {
     dom.btnMultiLobby.classList.toggle('hidden', !state.isHost);
     dom.multiWaitNote.classList.toggle('hidden', state.isHost);
   }
@@ -1990,17 +2266,12 @@
       showToast(t('toastNoUndo'), true);
       return;
     }
-
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const key = e.key.toLowerCase();
-    if (key >= '1' && key <= '9') {
-      selectColor(parseInt(key, 10) - 1);
-      return;
-    }
-    if (key === '0') {
-      selectColor(9);
-      return;
+    if (state.gameMode !== 'custom') {
+      if (key >= '1' && key <= '9') { selectColor(parseInt(key, 10) - 1); return; }
+      if (key === '0') { selectColor(9); return; }
     }
     if (key === 'q') selectBrush(0);
     else if (key === 'w') selectBrush(1);
@@ -2008,6 +2279,7 @@
     else if (key === '[') selectBrush(state.brushIndex - 1);
     else if (key === ']') selectBrush(state.brushIndex + 1);
     else if (key === 'g') activateGridAssist();
+    else if (key === 'i' && state.gameMode === 'custom') toggleEyedropper();
   }
 
   // =========================================================================
@@ -2015,47 +2287,28 @@
   // =========================================================================
   function buildWsUrl() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const basePath = location.pathname.endsWith('/')
-      ? location.pathname
-      : location.pathname.replace(/[^/]*$/, '');
+    const basePath = location.pathname.endsWith('/') ? location.pathname : location.pathname.replace(/[^/]*$/, '');
     return `${proto}//${location.host}${basePath}ws`;
   }
 
   function connectWs(onReady) {
-    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-      if (onReady) onReady();
-      return;
-    }
-    if (state.ws && state.ws.readyState === WebSocket.CONNECTING) {
-      if (onReady) state.pendingAction = onReady;
-      return;
-    }
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) { if (onReady) onReady(); return; }
+    if (state.ws && state.ws.readyState === WebSocket.CONNECTING) { if (onReady) state.pendingAction = onReady; return; }
     if (onReady) state.pendingAction = onReady;
 
     try {
       const ws = new WebSocket(buildWsUrl());
       state.ws = ws;
-
       ws.addEventListener('open', () => {
         state.wsConnected = true;
         updateWsBadge();
-        if (state.pendingAction) {
-          const fn = state.pendingAction;
-          state.pendingAction = null;
-          fn();
-        }
+        if (state.pendingAction) { const fn = state.pendingAction; state.pendingAction = null; fn(); }
       });
-
       ws.addEventListener('message', (ev) => {
         let msg;
-        try {
-          msg = JSON.parse(ev.data);
-        } catch {
-          return;
-        }
+        try { msg = JSON.parse(ev.data); } catch { return; }
         handleServerMessage(msg);
       });
-
       ws.addEventListener('close', () => {
         state.wsConnected = false;
         state.ws = null;
@@ -2063,22 +2316,13 @@
         if (state.roomCode) {
           showToast(t('toastDisconnected'), true);
           resetMultiplayerState();
-          if (state.mode === 'multi') {
-            stopRoundTimers();
-            clearGrids();
-            state.phase = 'idle';
-            showView('home');
-          }
+          if (state.mode === 'multi') { stopRoundTimers(); clearGrids(); state.phase = 'idle'; showView('home'); }
         }
       });
-
       ws.addEventListener('error', () => {
         state.wsConnected = false;
         updateWsBadge();
-        if (state.pendingAction) {
-          state.pendingAction = null;
-          showToast(t('toastOffline'), true);
-        }
+        if (state.pendingAction) { state.pendingAction = null; showToast(t('toastOffline'), true); }
       });
     } catch {
       state.wsConnected = false;
@@ -2087,9 +2331,7 @@
   }
 
   function sendWs(payload) {
-    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-      state.ws.send(JSON.stringify(payload));
-    }
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(payload));
   }
 
   function resetMultiplayerState() {
@@ -2097,9 +2339,8 @@
     state.playerId = null;
     state.isHost = false;
     state.roomPlayers = [];
-    state.voteEntries = [];
-    state.myVotes = {};
-    state.votesSubmitted = false;
+    state.roomCustomImage = null;
+    state.opponentFrames.clear();
   }
 
   function handleServerMessage(msg) {
@@ -2113,15 +2354,22 @@
       case 'room_state':
         state.roomCode = msg.code;
         state.isHost = msg.hostId === state.playerId;
+        state.roomMaxPlayers = msg.maxPlayers || 8;
         state.roomSettings = { ...msg.settings };
+        state.roomCustomImage = msg.customImage || null;
         state.roomPlayers = msg.players || [];
         if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
         if (msg.state === 'lobby') {
           if (state.phase === 'idle') showView('lobby');
           renderLobby();
         } else if (msg.state === 'results' && state.currentView === 'results') {
-          syncMultiResultButtons();
+          dom.btnMultiLobby.classList.toggle('hidden', !state.isHost);
+          dom.multiWaitNote.classList.toggle('hidden', state.isHost);
         }
+        break;
+      case 'custom_image_updated':
+        state.roomCustomImage = msg.customImage || null;
+        syncCustomPreviews();
         break;
       case 'round_start':
         if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
@@ -2130,6 +2378,9 @@
           gameMode: msg.gameMode,
           paintingId: msg.paintingId,
           word: msg.word,
+          customImage: msg.customImage,
+          brushStyle: msg.brushStyle,
+          liveReveal: msg.liveReveal,
           duration: msg.duration,
           tinyBrush: msg.tinyBrush,
           pointillism: msg.pointillism,
@@ -2138,7 +2389,30 @@
         });
         break;
       case 'scores':
-        if (Array.isArray(msg.scores)) renderStandings(msg.scores);
+        if (Array.isArray(msg.scores)) {
+          if (!state.activeLiveReveal) renderStandings(msg.scores);
+          for (const s of msg.scores) {
+            if (s.id !== state.playerId) {
+              const prev = state.opponentFrames.get(s.id) || {};
+              state.opponentFrames.set(s.id, { ...prev, score: s.score, name: s.name });
+              if (state.roomPlayers.length === 2) {
+                dom.opponentScore.textContent = `${Number(s.score || 0).toFixed(1)}`;
+              }
+            }
+          }
+        }
+        break;
+      case 'opponent_frame':
+        if (!state.activeLiveReveal) return;
+        state.opponentFrames.set(msg.playerId, { frame: msg.frame, score: msg.score, name: msg.name });
+        if (state.roomPlayers.length === 2) {
+          dom.opponentImg.src = msg.frame;
+          dom.opponentWaiting.classList.add('hidden');
+          dom.opponentName.textContent = msg.name;
+          dom.opponentScore.textContent = `${Number(msg.score || 0).toFixed(1)}`;
+        } else {
+          renderMultiPeekStrip();
+        }
         break;
       case 'round_end':
         if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
@@ -2151,7 +2425,12 @@
         dom.voteProgress.textContent = `${msg.submittedCount} / ${msg.totalCount} ${t('votedCount')}`;
         break;
       case 'results':
-        showMultiResults(msg);
+        state.phase = 'idle';
+        stopRoundTimers();
+        clearGrids();
+        dom.countdownOverlay.classList.add('hidden');
+        renderMultiResults(msg);
+        showView('results');
         break;
       case 'left_room':
         resetMultiplayerState();
@@ -2170,28 +2449,14 @@
 
   function copyText(text, successMsg) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(
-        () => showToast(successMsg),
-        () => fallbackCopy(text, successMsg)
-      );
-    } else {
-      fallbackCopy(text, successMsg);
-    }
+      navigator.clipboard.writeText(text).then(() => showToast(successMsg), () => fallbackCopy(text, successMsg));
+    } else fallbackCopy(text, successMsg);
   }
-
   function fallbackCopy(text, successMsg) {
     const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      showToast(successMsg);
-    } catch {
-      showToast(text);
-    }
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); showToast(successMsg); } catch { showToast(text); }
     document.body.removeChild(ta);
   }
 
@@ -2199,29 +2464,14 @@
   // Event Wiring
   // =========================================================================
   function wireEvents() {
-    // Language switchers across modal & all headers
-    document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        SoundFX.colorClick(btn.dataset.lang === 'ku' ? 4 : 1);
-        applyLanguage(btn.dataset.lang);
-      });
-    });
+    document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => {
+      SoundFX.colorClick(b.dataset.lang === 'ku' ? 4 : 1);
+      applyLanguage(b.dataset.lang);
+    }));
+    document.querySelectorAll('.btn-sound-sync').forEach((b) => b.addEventListener('click', toggleSound));
+    document.querySelectorAll('.btn-player-pill').forEach((b) => b.addEventListener('click', openNameModal));
 
-    // Sound buttons
-    document.querySelectorAll('.btn-sound-sync').forEach((btn) => {
-      btn.addEventListener('click', toggleSound);
-    });
-
-    // Player name pills open rename modal
-    document.querySelectorAll('.btn-player-pill').forEach((btn) => {
-      btn.addEventListener('click', openNameModal);
-    });
-
-    // Welcome modal live NMA purple preview
-    dom.welcomeNameInput.addEventListener('input', () => {
-      applyThemeForName(dom.welcomeNameInput.value, false);
-    });
-
+    dom.welcomeNameInput.addEventListener('input', () => applyThemeForName(dom.welcomeNameInput.value, false));
     dom.btnRandomName.addEventListener('click', () => {
       const pool = state.lang === 'ku' ? RANDOM_NAMES_KU : RANDOM_NAMES_EN;
       const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -2229,65 +2479,55 @@
       applyThemeForName(pick, true);
       SoundFX.colorClick(2);
     });
-
     dom.welcomeForm.addEventListener('submit', (e) => {
       e.preventDefault();
       SoundFX.ensure();
       const val = dom.welcomeNameInput.value.trim();
-      if (!val) {
-        showToast(t('toastEnterName'), true);
-        dom.welcomeNameInput.focus();
-        return;
-      }
+      if (!val) { showToast(t('toastEnterName'), true); dom.welcomeNameInput.focus(); return; }
       const wasNma = state.isNma;
       setPlayerName(val, { save: true, syncServer: true, announce: true });
-      if (!wasNma && !isNmaName(val)) {
-        showToast(t('toastNameUpdated'));
-      }
+      if (!wasNma && !isNmaName(val)) showToast(t('toastNameUpdated'));
       closeNameModal();
     });
 
-    // Solo mode switcher
-    dom.soloModeTabs.querySelectorAll('.mode-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.soloConfig.gameMode = btn.dataset.mode;
-        SoundFX.colorClick(btn.dataset.mode === 'word' ? 3 : 0);
-        syncSoloModeUI();
-      });
-    });
-
-    dom.soloWordCats.querySelectorAll('.cat-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.soloConfig.wordCategory = btn.dataset.cat;
-        SoundFX.colorClick(2);
-        syncSoloModeUI();
-      });
-    });
-
-    // Solo timers & modifiers
-    dom.soloTimers.querySelectorAll('.pill').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.soloConfig.duration = Number(btn.dataset.duration);
-        dom.soloTimers.querySelectorAll('.pill').forEach((el) => el.classList.toggle('active', el === btn));
-        SoundFX.colorClick(1);
-      });
-    });
-    dom.soloModTiny.addEventListener('change', () => {
-      state.soloConfig.tinyBrush = dom.soloModTiny.checked;
-    });
-    dom.soloModPoint.addEventListener('change', () => {
-      state.soloConfig.pointillism = dom.soloModPoint.checked;
-    });
+    // Solo Setup
+    dom.soloModeTabs.querySelectorAll('.mode-tab').forEach((b) => b.addEventListener('click', () => {
+      state.soloConfig.gameMode = b.dataset.mode;
+      SoundFX.colorClick(2);
+      syncSoloModeUI();
+    }));
+    dom.soloWordCats.querySelectorAll('.cat-btn').forEach((b) => b.addEventListener('click', () => {
+      state.soloConfig.wordCategory = b.dataset.cat;
+      SoundFX.colorClick(2);
+      syncSoloModeUI();
+    }));
+    dom.soloStylePicker.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => {
+      state.soloConfig.brushStyle = b.dataset.style;
+      SoundFX.colorClick(3);
+      syncSoloModeUI();
+    }));
+    dom.soloCustomFile.addEventListener('change', (e) => handleCustomFileInput(e.target.files[0], 'solo'));
+    dom.btnSoloFetchUrl.addEventListener('click', () => handleFetchUrl(dom.soloCustomUrl.value, 'solo'));
+    dom.btnSoloCustomRand.addEventListener('click', () => pickRandomClassicForCustom('solo'));
+    dom.soloTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
+      state.soloConfig.duration = Number(b.dataset.duration);
+      dom.soloTimers.querySelectorAll('.pill').forEach((el) => el.classList.toggle('active', el === b));
+      SoundFX.colorClick(1);
+    }));
+    dom.soloModTiny.addEventListener('change', () => { state.soloConfig.tinyBrush = dom.soloModTiny.checked; });
+    dom.soloModPoint.addEventListener('change', () => { state.soloConfig.pointillism = dom.soloModPoint.checked; });
 
     dom.btnSoloStart.addEventListener('click', () => {
       SoundFX.ensure();
       const now = Date.now();
-      const word = state.soloConfig.gameMode === 'word' ? pickLocalWord(state.soloConfig.wordCategory) : null;
       startRound({
         mode: 'solo',
         gameMode: state.soloConfig.gameMode,
         paintingId: state.soloConfig.paintingId,
-        word,
+        word: state.soloConfig.gameMode === 'word' ? pickLocalWord(state.soloConfig.wordCategory) : null,
+        customImage: state.soloConfig.gameMode === 'custom' ? state.soloCustomImage : null,
+        brushStyle: state.soloConfig.brushStyle,
+        liveReveal: false,
         duration: state.soloConfig.duration,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
@@ -2296,103 +2536,96 @@
       });
     });
 
-    // Home multiplayer controls (live NMA purple preview while typing!)
-    dom.inputName.addEventListener('input', () => {
-      setPlayerName(dom.inputName.value, { save: true, syncServer: false, announce: true });
-    });
-
+    // Multiplayer Create / Join
+    dom.inputName.addEventListener('input', () => setPlayerName(dom.inputName.value, { save: true, syncServer: false, announce: true }));
     dom.inputRoomCode.addEventListener('input', () => {
       dom.inputRoomCode.value = dom.inputRoomCode.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
     });
-
+    dom.btnCreateDuel.addEventListener('click', () => {
+      SoundFX.ensure();
+      setPlayerName(dom.inputName.value.trim(), { save: true, syncServer: false, announce: false });
+      connectWs(() => sendWs({ type: 'create_room', name: state.playerName, duelMode: true, liveReveal: true }));
+    });
     dom.btnCreateRoom.addEventListener('click', () => {
       SoundFX.ensure();
-      const name = dom.inputName.value.trim();
-      setPlayerName(name, { save: true, syncServer: false, announce: false });
-      connectWs(() => sendWs({ type: 'create_room', name: state.playerName }));
+      setPlayerName(dom.inputName.value.trim(), { save: true, syncServer: false, announce: false });
+      connectWs(() => sendWs({ type: 'create_room', name: state.playerName, duelMode: false, liveReveal: true }));
     });
-
     dom.joinForm.addEventListener('submit', (e) => {
       e.preventDefault();
       SoundFX.ensure();
       const code = dom.inputRoomCode.value.trim().toUpperCase();
-      if (code.length !== 4) {
-        showToast(t('toastCodeErr'), true);
-        dom.inputRoomCode.focus();
-        return;
-      }
-      const name = dom.inputName.value.trim();
-      setPlayerName(name, { save: true, syncServer: false, announce: false });
+      if (code.length !== 4) { showToast(t('toastCodeErr'), true); dom.inputRoomCode.focus(); return; }
+      setPlayerName(dom.inputName.value.trim(), { save: true, syncServer: false, announce: false });
       connectWs(() => sendWs({ type: 'join_room', code, name: state.playerName }));
     });
 
     // Lobby controls
     dom.btnLobbyLeave.addEventListener('click', () => sendWs({ type: 'leave_room' }));
-    dom.btnCopyCode.addEventListener('click', () => {
-      if (state.roomCode) copyText(state.roomCode, `${t('toastCopiedCode')}: ${state.roomCode}`);
-    });
+    dom.btnCopyCode.addEventListener('click', () => { if (state.roomCode) copyText(state.roomCode, `${t('toastCopiedCode')}: ${state.roomCode}`); });
     dom.btnCopyLink.addEventListener('click', () => {
       if (!state.roomCode) return;
-      const url = new URL(location.href);
-      url.searchParams.set('room', state.roomCode);
+      const url = new URL(location.href); url.searchParams.set('room', state.roomCode);
       copyText(url.toString(), t('toastCopiedLink'));
     });
-
-    dom.lobbyModeTabs.querySelectorAll('.mode-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!state.isHost) return;
-        sendWs({ type: 'update_settings', gameMode: btn.dataset.mode });
-      });
-    });
-
-    dom.lobbyWordCats.querySelectorAll('.cat-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!state.isHost) return;
-        sendWs({ type: 'update_settings', wordCategory: btn.dataset.cat });
-      });
-    });
-
-    let customWordDebounce = null;
+    dom.lobbyFormatPills.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', duelMode: b.dataset.duel === 'true' });
+    }));
+    dom.lobbyRevealPills.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', liveReveal: b.dataset.reveal === 'true' });
+    }));
+    dom.lobbyModeTabs.querySelectorAll('.mode-tab').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', gameMode: b.dataset.mode });
+    }));
+    dom.lobbyWordCats.querySelectorAll('.cat-btn').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', wordCategory: b.dataset.cat });
+    }));
+    let wordTimer = null;
     dom.lobbyCustomWord.addEventListener('input', () => {
       if (!state.isHost) return;
-      clearTimeout(customWordDebounce);
-      customWordDebounce = setTimeout(() => {
-        sendWs({ type: 'update_settings', customWord: dom.lobbyCustomWord.value.trim() });
-      }, 280);
+      clearTimeout(wordTimer);
+      wordTimer = setTimeout(() => sendWs({ type: 'update_settings', customWord: dom.lobbyCustomWord.value.trim() }), 280);
     });
+    dom.lobbyStylePicker.querySelectorAll('.style-btn').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', brushStyle: b.dataset.style });
+    }));
+    dom.lobbyCustomFile.addEventListener('change', (e) => handleCustomFileInput(e.target.files[0], 'lobby'));
+    dom.btnLobbyFetchUrl.addEventListener('click', () => handleFetchUrl(dom.lobbyCustomUrl.value, 'lobby'));
+    dom.btnLobbyCustomRand.addEventListener('click', () => pickRandomClassicForCustom('lobby'));
+    dom.lobbyTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
+      if (state.isHost) sendWs({ type: 'update_settings', duration: Number(b.dataset.duration) });
+    }));
+    dom.lobbyModTiny.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', tinyBrush: dom.lobbyModTiny.checked }); });
+    dom.lobbyModPoint.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', pointillism: dom.lobbyModPoint.checked }); });
+    dom.btnLobbyStart.addEventListener('click', () => { if (state.isHost) { SoundFX.ensure(); sendWs({ type: 'start_game' }); } });
 
-    dom.lobbyTimers.querySelectorAll('.pill').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!state.isHost) return;
-        sendWs({ type: 'update_settings', duration: Number(btn.dataset.duration) });
-      });
-    });
-    dom.lobbyModTiny.addEventListener('change', () => {
-      if (!state.isHost) return;
-      sendWs({ type: 'update_settings', tinyBrush: dom.lobbyModTiny.checked });
-    });
-    dom.lobbyModPoint.addEventListener('change', () => {
-      if (!state.isHost) return;
-      sendWs({ type: 'update_settings', pointillism: dom.lobbyModPoint.checked });
-    });
-    dom.btnLobbyStart.addEventListener('click', () => {
-      if (!state.isHost) return;
-      SoundFX.ensure();
-      sendWs({ type: 'start_game' });
-    });
-
-    // Studio canvas events
+    // Studio canvas & Eyedropper
     dom.paintCanvas.addEventListener('pointerdown', onPointerDown);
     dom.paintCanvas.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
-    dom.paintCanvas.addEventListener('pointerleave', onPointerLeave);
+    dom.paintCanvas.addEventListener('pointerleave', () => { state.hoverPt = null; drawCursor(); });
     dom.paintCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    dom.brushControls.querySelectorAll('.brush-btn').forEach((btn) => {
-      btn.addEventListener('click', () => selectBrush(Number(btn.dataset.brush)));
+    dom.targetCanvas.addEventListener('pointerdown', (e) => {
+      if (state.phase === 'playing' && state.eyedropperActive) sampleFromCanvas(dom.targetCanvas, e);
     });
+
+    // Classic & Custom Studio tool controls
+    dom.brushControls.querySelectorAll('.brush-btn').forEach((b) => b.addEventListener('click', () => selectBrush(Number(b.dataset.brush))));
     dom.btnGrid.addEventListener('click', activateGridAssist);
+    dom.btnGridCustom.addEventListener('click', activateGridAssist);
+    dom.customColorPicker.addEventListener('input', () => setCustomColor(dom.customColorPicker.value));
+    dom.btnEyedropper.addEventListener('click', () => toggleEyedropper());
+    dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((b) => b.addEventListener('click', () => {
+      state.customRadius = Number(b.dataset.radius);
+      dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((el) => el.classList.toggle('active', el === b));
+      SoundFX.brushClick(1);
+      drawCursor();
+    }));
+    dom.brushOpacity.addEventListener('input', () => {
+      state.brushOpacity = Number(dom.brushOpacity.value) / 100;
+      dom.opacityVal.textContent = `${dom.brushOpacity.value}%`;
+    });
 
     dom.btnQuitGame.addEventListener('click', () => {
       stopRoundTimers();
@@ -2413,13 +2646,21 @@
       renderVotingGallery();
     });
 
-    // Solo Forgery Results buttons
+    // Results buttons
+    dom.btnToggleHeatmap.addEventListener('click', () => {
+      state.showingHeatmap = !state.showingHeatmap;
+      dom.resultPlayerImg.src = state.showingHeatmap ? state.lastHeatmapDataUrl : state.lastExportDataUrl;
+      dom.btnToggleHeatmap.classList.toggle('active', state.showingHeatmap);
+      dom.btnToggleHeatmap.textContent = state.showingHeatmap ? t('heatmapHide') : t('heatmapToggle');
+    });
     dom.btnSoloReplay.addEventListener('click', () => {
       const now = Date.now();
       startRound({
         mode: 'solo',
-        gameMode: 'forgery',
+        gameMode: state.gameMode,
         paintingId: state.soloConfig.paintingId,
+        customImage: state.soloCustomImage,
+        brushStyle: state.soloConfig.brushStyle,
         duration: state.soloConfig.duration,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
@@ -2443,15 +2684,13 @@
       });
     });
     dom.btnSoloDownload.addEventListener('click', () => {
-      const slug = state.activePainting ? slugify(state.activePainting.title) : 'painting';
+      const slug = state.gameMode === 'custom' && state.activeCustomImage
+        ? slugify(state.activeCustomImage.label)
+        : (state.activePainting ? slugify(state.activePainting.title) : 'painting');
       downloadPixelPng(state.lastExportDataUrl, `sharaart-${slug}-${slugify(state.playerName || 'artist')}.png`);
     });
-    dom.btnSoloHome.addEventListener('click', () => {
-      renderSoloGallery();
-      showView('home');
-    });
+    dom.btnSoloHome.addEventListener('click', () => { renderSoloGallery(); showView('home'); });
 
-    // Solo Word Results buttons
     dom.btnSwNew.addEventListener('click', () => {
       const now = Date.now();
       startRound({
@@ -2466,50 +2705,27 @@
       });
     });
     dom.btnSwDownload.addEventListener('click', () => {
-      const slug = state.activeWord ? slugify(state.activeWord.en) : 'word';
-      downloadPixelPng(state.lastExportDataUrl, `sharaart-word-${slug}.png`);
+      downloadPixelPng(state.lastExportDataUrl, `sharaart-word-${slugify(state.activeWord ? state.activeWord.en : 'word')}.png`);
     });
-    dom.btnSwHome.addEventListener('click', () => {
-      renderSoloGallery();
-      showView('home');
-    });
+    dom.btnSwHome.addEventListener('click', () => { renderSoloGallery(); showView('home'); });
 
-    // Multi Results buttons
-    dom.btnMultiLobby.addEventListener('click', () => {
-      if (state.isHost) sendWs({ type: 'return_lobby' });
-    });
+    dom.btnMultiLobby.addEventListener('click', () => { if (state.isHost) sendWs({ type: 'return_lobby' }); });
     dom.btnMultiLeave.addEventListener('click', () => sendWs({ type: 'leave_room' }));
-
     window.addEventListener('keydown', onKeyDown);
   }
 
-  // =========================================================================
-  // Boot
-  // =========================================================================
   function init() {
-    buildPaintingCache();
     wireEvents();
     applyLanguage(state.lang);
-
     dom.inputName.value = state.playerName;
     applyThemeForName(state.playerName, false);
-
-    // Handle invite links (?room=XXXX)
     const params = new URLSearchParams(location.search);
-    const inviteCode = params.get('room');
-    if (inviteCode) {
-      const cleaned = inviteCode.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-      if (cleaned.length === 4) {
-        dom.inputRoomCode.value = cleaned;
-        showToast(`${t('toastInviteLoaded')} (${cleaned})`);
-      }
+    const invite = params.get('room');
+    if (invite) {
+      const clean = invite.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      if (clean.length === 4) { dom.inputRoomCode.value = clean; showToast(`${t('toastInviteLoaded')} (${clean})`); }
     }
-
-    // Prompt new visitors to choose their artist name (supports live NMA purple preview!)
-    if (!state.playerName) {
-      openNameModal();
-    }
-
+    if (!state.playerName) openNameModal();
     connectWs();
   }
 
