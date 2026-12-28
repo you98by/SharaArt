@@ -1,0 +1,16 @@
+{
+  "name": "sloppy-forgeries",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight multiplayer and single-player speed-painting game inspired by Sloppy Forgeries.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

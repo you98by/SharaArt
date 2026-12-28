@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sloppy Forgeries — Speed-Painting Studio</title>
+  <meta name="description" content="A lightweight, fast retro speed-painting game inspired by Sloppy Forgeries. Recreate pixelated masterpieces solo or with up to 8 friends.">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./game.js" defer></script>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- HOME VIEW -->
+  <section id="view-home" class="view active" aria-label="Gallery Home">
+    <header class="site-header">
+      <div class="brand-lockup">
+        <h1>Sloppy Forgeries</h1>
+        <p class="subtitle">Retro speed-painting studio &amp; private forgery gallery</p>
+      </div>
+      <div class="header-actions">
+        <span id="ws-status" class="status-badge" title="Multiplayer server connection">Offline</span>
+        <button id="btn-sound" class="btn btn-small" type="button" aria-label="Toggle sound effects">Sound: ON</button>
+      </div>
+    </header>
+
+    <main class="home-layout">
+      <!-- Solo Exhibition Panel -->
+      <div class="panel panel-solo">
+        <div class="panel-head">
+          <h2>Solo Exhibition</h2>
+          <span class="panel-note">10 procedural classics &bull; Local best scores</span>
+        </div>
+
+        <div id="solo-gallery" class="gallery-grid" role="radiogroup" aria-label="Select a masterpiece"></div>
+
+        <div class="setup-bar">
+          <div class="control-group">
+            <span class="control-label">Timer</span>
+            <div class="pill-group" id="solo-timers" role="radiogroup" aria-label="Round duration">
+              <button type="button" class="pill active" data-duration="60">60s</button>
+              <button type="button" class="pill" data-duration="90">90s</button>
+              <button type="button" class="pill" data-duration="180">180s</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Modifiers</span>
+            <div class="toggle-group">
+              <label class="mod-toggle" for="solo-mod-tiny">
+                <input type="checkbox" id="solo-mod-tiny">
+                <span>Tiny Brush Only</span>
+              </label>
+              <label class="mod-toggle" for="solo-mod-point">
+                <input type="checkbox" id="solo-mod-point">
+                <span>Pointillism</span>
+              </label>
+            </div>
+          </div>
+
+          <button id="btn-solo-start" class="btn btn-primary btn-start" type="button">Start Painting</button>
+        </div>
+      </div>
+
+      <!-- Multiplayer & Controls Column -->
+      <div class="side-column">
+        <div class="panel panel-multi">
+          <div class="panel-head">
+            <h2>Online Multiplayer</h2>
+            <span class="panel-note">Private lobbies &bull; Up to 8 artists</span>
+          </div>
+
+          <div class="form-field">
+            <label for="input-name">Artist Name</label>
+            <input id="input-name" type="text" maxlength="18" placeholder="e.g. TinyDabber" autocomplete="nickname">
+          </div>
+
+          <button id="btn-create-room" class="btn btn-accent btn-full" type="button">Create Private Room</button>
+
+          <div class="divider"><span>or join a friend</span></div>
+
+          <form id="join-form" class="join-row" novalidate>
+            <input id="input-room-code" type="text" maxlength="4" placeholder="CODE" aria-label="4-letter room code" autocomplete="off" spellcheck="false">
+            <button id="btn-join-room" class="btn btn-full-sm" type="submit">Join Room</button>
+          </form>
+        </div>
+
+        <div class="panel panel-rules">
+          <h3>Studio Rules &amp; Keys</h3>
+          <ul class="key-list">
+            <li><kbd>1</kbd>–<kbd>6</kbd><span>Switch fixed palette color</span></li>
+            <li><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> / <kbd>[</kbd> <kbd>]</kbd><span>Medium, Big, Too Big brush</span></li>
+            <li><kbd>G</kbd><span>Faint grid assist (cooldown)</span></li>
+          </ul>
+          <p class="strict-line">NO UNDO &bull; NO FILL &bull; NO ERASER</p>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- LOBBY VIEW -->
+  <section id="view-lobby" class="view" aria-label="Multiplayer Lobby">
+    <header class="lobby-header">
+      <button id="btn-lobby-leave" class="btn btn-small" type="button">&larr; Leave Room</button>
+      <div class="room-code-box">
+        <span class="room-code-label">ROOM CODE</span>
+        <span id="lobby-code" class="room-code-value">----</span>
+        <div class="copy-btns">
+          <button id="btn-copy-code" class="btn btn-small" type="button">Copy Code</button>
+          <button id="btn-copy-link" class="btn btn-small" type="button">Copy Invite</button>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-sound-lobby" class="btn btn-small btn-sound-sync" type="button">Sound: ON</button>
+      </div>
+    </header>
+
+    <main class="lobby-layout">
+      <div class="panel lobby-roster-panel">
+        <div class="panel-head">
+          <h2>Artists in Room</h2>
+          <span id="lobby-count" class="panel-note">1 / 8 Players</span>
+        </div>
+        <ul id="lobby-players" class="player-list"></ul>
+        <p id="lobby-role-hint" class="role-hint">Waiting for host...</p>
+      </div>
+
+      <div class="panel lobby-setup-panel">
+        <div class="panel-head">
+          <h2>Exhibition Setup</h2>
+          <span id="lobby-setup-badge" class="panel-note">Host controls</span>
+        </div>
+
+        <div id="lobby-gallery" class="gallery-grid gallery-grid-compact" role="radiogroup" aria-label="Lobby painting choice"></div>
+
+        <div class="setup-bar">
+          <div class="control-group">
+            <span class="control-label">Timer</span>
+            <div class="pill-group" id="lobby-timers">
+              <button type="button" class="pill active" data-duration="60">60s</button>
+              <button type="button" class="pill" data-duration="90">90s</button>
+              <button type="button" class="pill" data-duration="180">180s</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Modifiers</span>
+            <div class="toggle-group">
+              <label class="mod-toggle" for="lobby-mod-tiny">
+                <input type="checkbox" id="lobby-mod-tiny">
+                <span>Tiny Brush Only</span>
+              </label>
+              <label class="mod-toggle" for="lobby-mod-point">
+                <input type="checkbox" id="lobby-mod-point">
+                <span>Pointillism</span>
+              </label>
+            </div>
+          </div>
+
+          <button id="btn-lobby-start" class="btn btn-primary btn-start" type="button">Start Forgery!</button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- GAME VIEW -->
+  <section id="view-game" class="view" aria-label="Painting Studio">
+    <header class="studio-topbar">
+      <div class="studio-info">
+        <span id="game-title" class="studio-title">Painting</span>
+        <span id="game-artist" class="studio-artist">After Artist</span>
+        <span id="game-modifiers" class="modifier-chips"></span>
+      </div>
+
+      <div class="accuracy-hud" aria-label="Live accuracy score">
+        <div class="accuracy-top">
+          <span class="accuracy-label">ACCURACY</span>
+          <span id="accuracy-grade" class="grade-pill">--</span>
+          <span id="accuracy-value" class="accuracy-value">0.0%</span>
+        </div>
+        <div class="accuracy-track">
+          <div id="accuracy-fill" class="accuracy-fill"></div>
+        </div>
+      </div>
+
+      <div class="timer-hud">
+        <span class="timer-label">TIME</span>
+        <span id="timer-display" class="timer-value">01:00</span>
+      </div>
+
+      <div class="studio-actions">
+        <button id="btn-sound-game" class="btn btn-small btn-sound-sync" type="button" aria-label="Toggle sound">SFX</button>
+        <button id="btn-quit-game" class="btn btn-small" type="button">Quit</button>
+      </div>
+    </header>
+
+    <div id="live-standings" class="standings-strip hidden" aria-label="Live multiplayer standings"></div>
+
+    <main class="studio-stage">
+      <div class="easel">
+        <div class="frame museum-frame">
+          <div class="canvas-stack">
+            <canvas id="target-canvas" width="160" height="160" aria-label="Target masterpiece"></canvas>
+            <canvas id="target-grid" class="overlay-canvas" width="160" height="160"></canvas>
+          </div>
+        </div>
+        <div class="plaque">
+          <strong id="target-title">Masterpiece</strong>
+          <span id="target-artist">After Artist</span>
+        </div>
+      </div>
+
+      <div class="easel">
+        <div class="frame studio-frame">
+          <div id="paint-stack" class="canvas-stack paint-surface">
+            <canvas id="paint-canvas" width="160" height="160" aria-label="Your forgery canvas"></canvas>
+            <canvas id="paint-grid" class="overlay-canvas" width="160" height="160"></canvas>
+            <canvas id="cursor-overlay" class="overlay-canvas cursor-canvas" width="160" height="160"></canvas>
+          </div>
+        </div>
+        <div id="canvas-hint" class="canvas-hint">Recreate the original on the left &bull; Drag to paint</div>
+      </div>
+
+      <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
+        <span id="countdown-text">3</span>
+      </div>
+    </main>
+
+    <footer class="tool-dock" aria-label="Painting tools">
+      <div class="dock-section dock-palette">
+        <span class="dock-label">PALETTE <small id="palette-range">[1–6]</small></span>
+        <div id="palette-swatches" class="palette-swatches"></div>
+      </div>
+
+      <div class="dock-section dock-brushes">
+        <span class="dock-label">BRUSH <small>[Q/W/E or [ ]]</small></span>
+        <div id="brush-controls" class="brush-controls">
+          <button type="button" class="brush-btn active" data-brush="0" id="btn-brush-0">
+            <span class="brush-dot dot-medium"></span>
+            <span>Medium <kbd>Q</kbd></span>
+          </button>
+          <button type="button" class="brush-btn" data-brush="1" id="btn-brush-1">
+            <span class="brush-dot dot-big"></span>
+            <span>Big <kbd>W</kbd></span>
+          </button>
+          <button type="button" class="brush-btn" data-brush="2" id="btn-brush-2">
+            <span class="brush-dot dot-huge"></span>
+            <span>Too Big <kbd>E</kbd></span>
+          </button>
+          <span id="tiny-lock-badge" class="tiny-badge hidden">
+            <span class="brush-dot dot-tiny"></span> Tiny Only
+          </span>
+        </div>
+      </div>
+
+      <div class="dock-section dock-grid">
+        <span class="dock-label">ASSIST</span>
+        <button id="btn-grid" class="btn btn-grid" type="button">
+          <span id="grid-btn-label">Grid <kbd>G</kbd></span>
+          <span class="grid-bar-track"><span id="grid-bar-fill" class="grid-bar-fill"></span></span>
+        </button>
+      </div>
+
+      <div id="rules-stamp" class="rules-stamp" title="Strict gallery restrictions">
+        NO UNDO &bull; NO FILL &bull; NO ERASER
+      </div>
+    </footer>
+  </section>
+
+  <!-- RESULTS VIEW -->
+  <section id="view-results" class="view" aria-label="Round Results">
+    <header class="results-header">
+      <div class="brand-lockup">
+        <h2 id="results-heading">Exhibition Complete!</h2>
+        <p id="results-meta" class="subtitle">Masterpiece &bull; 60s</p>
+      </div>
+      <div class="header-actions">
+        <button id="btn-sound-results" class="btn btn-small btn-sound-sync" type="button">Sound: ON</button>
+      </div>
+    </header>
+
+    <main id="results-solo" class="results-solo">
+      <div class="comparison-pair">
+        <div class="result-card">
+          <div class="frame museum-frame">
+            <img id="result-orig-img" class="pixel-img" width="160" height="160" alt="Original masterpiece">
+          </div>
+          <div class="plaque"><strong>Original</strong><span id="result-orig-caption">Museum Piece</span></div>
+        </div>
+
+        <div class="result-card">
+          <div class="frame studio-frame">
+            <img id="result-player-img" class="pixel-img" width="160" height="160" alt="Your finished forgery">
+          </div>
+          <div class="plaque"><strong>Your Forgery</strong><span id="result-player-caption">Fresh Paint</span></div>
+        </div>
+      </div>
+
+      <div class="score-summary">
+        <div id="result-score-big" class="score-big">0.0%</div>
+        <div class="score-badges">
+          <span id="result-grade-stamp" class="grade-stamp">CRITIC'S SHOCK</span>
+          <span id="result-best-badge" class="best-badge">Best: 0.0%</span>
+        </div>
+      </div>
+
+      <div class="results-actions">
+        <button id="btn-solo-replay" class="btn btn-primary" type="button">Play Again</button>
+        <button id="btn-solo-next" class="btn" type="button">Next Painting</button>
+        <button id="btn-solo-download" class="btn" type="button">Download PNG</button>
+        <button id="btn-solo-home" class="btn" type="button">Back to Gallery</button>
+      </div>
+    </main>
+
+    <main id="results-multi" class="results-multi hidden">
+      <div class="multi-results-layout">
+        <div class="result-card result-card-orig">
+          <div class="frame museum-frame">
+            <img id="multi-orig-img" class="pixel-img" width="160" height="160" alt="Original masterpiece">
+          </div>
+          <div class="plaque"><strong>Original</strong><span id="multi-orig-caption">Museum Piece</span></div>
+        </div>
+
+        <div id="results-gallery" class="rankings-grid" aria-label="Player rankings gallery"></div>
+      </div>
+
+      <div class="results-actions">
+        <button id="btn-multi-lobby" class="btn btn-primary" type="button">Play Again / Lobby</button>
+        <span id="multi-wait-note" class="wait-note hidden">Waiting for host to start another round...</span>
+        <button id="btn-multi-leave" class="btn" type="button">Leave Room</button>
+      </div>
+    </main>
+  </section>
+</body>
+</html>
