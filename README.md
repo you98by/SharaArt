@@ -45,6 +45,12 @@ Open `http://localhost:3000`. Health endpoint: `GET /health`.
 
 SharaArt runs in its own isolated folder on `127.0.0.1:3050` with **in-memory gzip + ETag caching**, **security headers (CSP, X-Frame-Options, nosniff, Referrer-Policy)**, and **per-IP rate limiting**.
 
+### Option A: Hostinger Docker Manager (`docker-compose.yml`)
+[`docker-compose.yml`](docker-compose.yml) uses the prebuilt official `node:22-alpine` image (no `build:` section), pulls `you98by/SharaArt` `main`, enforces a `192 MB` memory limit, and binds **only to `127.0.0.1:3050`** (override with `SHARAART_PORT` if `3050` is busy) so existing `*.astang.krd` services stay untouched.
+
+A standard [`Dockerfile`](Dockerfile) and [`.dockerignore`](.dockerignore) are also included if you prefer building a container image manually.
+
+### Option B: Direct Node.js + PM2
 ```bash
 # 1. Confirm port 3050 is free (pick another free port if needed)
 ss -tulpn | grep LISTEN
@@ -62,11 +68,12 @@ pm2 save
 curl -s http://127.0.0.1:3050/health
 ```
 
-### Routing via Nginx (choose one)
-- **Dedicated subdomain** (`art.yourdomain.com`): copy [`deploy/nginx-subdomain.conf`](deploy/nginx-subdomain.conf) to `/etc/nginx/sites-available/sharaart.conf`, edit `server_name`, symlink into `sites-enabled/`, then run:
+### Routing via Nginx + Cloudflare (`sharaart.mziri.me`)
+- **Cloudflare DNS (`mziri.me`):** Add an `A` record for `sharaart` pointing to your VPS IPv4 address (WebSockets work with Cloudflare Proxied enabled; `server.js` honors `CF-Connecting-IP` when `TRUST_PROXY=1`).
+- **Standalone Nginx config:** Copy [`deploy/nginx-sharaart.mziri.me.conf`](deploy/nginx-sharaart.mziri.me.conf) (or generic [`deploy/nginx-subdomain.conf`](deploy/nginx-subdomain.conf)) to `/etc/nginx/sites-available/sharaart.mziri.me.conf`, symlink into `/etc/nginx/sites-enabled/`, then run:
   ```bash
   sudo nginx -t && sudo systemctl reload nginx
-  sudo certbot --nginx -d art.yourdomain.com
+  sudo certbot --nginx -d sharaart.mziri.me
   ```
 - **Subpath on existing domain** (`yourdomain.com/sharaart/`): paste the two `location` blocks from [`deploy/nginx-subpath.conf`](deploy/nginx-subpath.conf) inside your existing `server { ... }` block, then run `sudo nginx -t && sudo systemctl reload nginx`.
 - **Alternative to PM2:** [`deploy/shara-art.service`](deploy/shara-art.service) is provided for systemd.

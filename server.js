@@ -298,6 +298,8 @@ function baseSecurityHeaders(isHtml = false) {
 
 function getClientIp(req) {
   if (TRUST_PROXY) {
+    const cfIp = req.headers['cf-connecting-ip'];
+    if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
     const realIp = req.headers['x-real-ip'];
     if (typeof realIp === 'string' && realIp.trim()) return realIp.trim();
     const xff = req.headers['x-forwarded-for'];

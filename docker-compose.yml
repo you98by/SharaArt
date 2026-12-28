@@ -1,0 +1,38 @@
+services:
+  sharaart:
+    # Uses prebuilt official node:22-alpine (no build: section) so it deploys
+    # cleanly via Hostinger Docker Manager API as well as standard docker compose.
+    image: node:22-alpine
+    container_name: sharaart
+    restart: unless-stopped
+    working_dir: /app
+    ports:
+      # Loopback-only so it never collides with ports 80/443 or existing *.astang.krd sites.
+      # Override SHARAART_PORT if 3050 is already occupied on the VPS.
+      - "127.0.0.1:${SHARAART_PORT:-3050}:3050"
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "3050"
+      TRUST_PROXY: "1"
+    mem_limit: 192m
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p /app /tmp/shara
+        node -e "const fs = require('fs'); (async () => { const r = await fetch('https://github.com/you98by/SharaArt/archive/refs/heads/main.tar.gz'); if (!r.ok) throw new Error('Download failed: HTTP ' + r.status); fs.writeFileSync('/tmp/shara.tar.gz', Buffer.from(await r.arrayBuffer())); })();"
+        rm -rf /tmp/shara/*
+        tar -xzf /tmp/shara.tar.gz -C /tmp/shara
+        find /app -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+        cp -R /tmp/shara/SharaArt-main/. /app/
+        rm -rf /tmp/shara /tmp/shara.tar.gz
+        cd /app
+        npm ci --omit=dev --no-audit --no-fund
+        exec node server.js
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s

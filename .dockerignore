@@ -1,0 +1,8 @@
+node_modules
+.git
+.env
+*.log
+deploy
+README.md
+ecosystem.config.cjs
+.DS_Store
