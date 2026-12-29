@@ -1,9 +1,9 @@
 (() => {
   'use strict';
 
-  const { SIZE, PAINTINGS, WORDS, FREE_PALETTE, STUDIO_PALETTE } = window.SHARA_DATA;
-  const { gradeArtwork, extractDominantColors, buildHeatmapDataUrl } = window.SHARA_GRADER;
-  const { stampBrush, beginStroke } = window.SHARA_BRUSHES;
+  const { SIZE, PAINTINGS, WORDS, FREE_PALETTE, STUDIO_PALETTE, BRUSH_STYLES, BRUSH_SHAPES } = window.SHARA_DATA;
+  const { gradeArtwork, gradeWordDrawing, extractDominantColors, buildHeatmapDataUrl } = window.SHARA_GRADER;
+  const { stampBrush, beginStroke, eraseBrush, floodFill } = window.SHARA_BRUSHES;
 
   const SCORE_THROTTLE_MS = 250;
   const LIVE_FRAME_INTERVAL_MS = 400;
@@ -15,6 +15,10 @@
   const MAX_SNAPSHOT_LEN = 92000;
   const MAX_CUSTOM_LEN = 84000;
   const MAX_FILE_BYTES = 12 * 1024 * 1024;
+  const MIN_DURATION = 15;
+  const MAX_DURATION = 3600;
+  const MAX_EXTEND_PER_ROUND = 1800;
+  const MAX_UNDO = 20;
 
   const STORAGE_BEST_KEY = 'sharaArt_bestScores_v2';
   const STORAGE_PREFS_KEY = 'sharaArt_prefs_v1';
@@ -23,11 +27,11 @@
     en: {
       pageTitle: 'SharaArt — Speed-Painting Studio',
       brand: 'SharaArt',
-      tagline: '30 real masterpieces, 1v1 duels & textured Studio',
+      tagline: '60 real masterpieces, pro brushes & 1v1 duels',
       welcomeTitle: 'Welcome to SharaArt!',
       welcomeSub: 'Pick your artist name before stepping into the studio.',
       artistNameLabel: 'Artist Name',
-      artistNamePlaceholder: 'e.g. Dara, Sara, NMA',
+      artistNamePlaceholder: 'e.g. Dara, Sara, Azad',
       randomBtn: 'Random',
       nmaUnlocked: 'Royal Purple Studio unlocked for NMA!',
       enterStudio: 'Enter Studio',
@@ -41,7 +45,7 @@
       modeForgery: 'Masterpiece Copy',
       modeWord: 'Draw the Word',
       modeCustom: 'Custom Studio',
-      soloGalleryNote: '30 real museum paintings • Filtered to 5–6 colors',
+      soloGalleryNote: '60 real museum paintings • Filtered to 4–6 colors',
       wordModeHeading: 'Draw the Word Challenge',
       wordModeDesc: '154 fun prompts across 7 categories — from Duck & Pomegranate to Erbil Citadel & Flying Pig!',
       categoryLabel: 'Category',
@@ -56,19 +60,29 @@
       soloWordTip: 'Download your finished drawing as a crisp PNG at the end!',
       customHeading: 'Custom Image Studio',
       lobbyCustomHeading: 'Custom Image Duel',
-      customDesc: 'Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!',
+      customDesc: 'Use ANY photo with full colors, eyedropper, opacity, shapes, and Oil, Watercolor, Acrylic, Chalk, Spray, Marker, Pointy Ink or Scatter brushes!',
       noCustomImg: 'Upload an image, paste a URL, or pick a Random Classic!',
       uploadBtn: 'Upload Image',
       randomClassicBtn: 'Random Classic',
       urlPlaceholder: 'https://... image link',
       loadUrlBtn: 'Load URL',
       styleLabel: 'Painting Style',
-      styleOil: '🛢️ Oil',
+      stylePixel: '◼ Classic',
+      stylePointyInk: '✒️ Pointy Ink',
+      styleSpray: '💨 Spray',
+      styleMarker: '🖍️ Marker',
+      styleOil: '🎨 Oil',
       styleWatercolor: '💧 Watercolor',
-      styleAcrylic: '🎨 Acrylic',
-      styleChalk: '🖍️ Chalk',
+      styleAcrylic: '🖌️ Acrylic',
+      styleChalk: '✏️ Chalk',
+      styleSparkle: '✨ Scatter',
       styleRandom: '🎲 Random',
       timerLabel: 'Timer',
+      optionalToolsLabel: 'Optional Tools',
+      optUndo: '↩️ Undo',
+      optFill: '🪣 Fill',
+      optEraser: '🧽 Eraser',
+      optProBrushes: '🎨 Pro Brushes',
       modifiersLabel: 'Modifiers',
       modTiny: 'Tiny Brush',
       modPoint: 'Pointillism',
@@ -86,6 +100,7 @@
       keyBrushes: 'Brush sizes',
       keyGridEye: 'Grid / Eyedropper',
       strictRules: 'NO UNDO • NO FILL • NO ERASER',
+      allToolsUnlocked: 'ALL TOOLS UNLOCKED',
       leaveRoom: '← Leave Room',
       roomCodeLabel: 'ROOM CODE',
       copyCode: 'Copy Code',
@@ -111,6 +126,7 @@
       accuracyLabel: 'SCORE',
       drawThis: 'DRAW:',
       timeLabel: 'TIME',
+      addTimeBtn: '+30s',
       quitBtn: 'Quit',
       paletteLabel: 'PALETTE',
       brushLabel: 'BRUSH',
@@ -121,6 +137,11 @@
       assistLabel: 'ASSIST',
       gridWord: 'Grid',
       opacityLabel: 'OPACITY',
+      toolDraw: 'Draw',
+      toolFill: 'Fill',
+      toolEraser: 'Eraser',
+      toolUndo: 'Undo',
+      sizeShort: 'Size',
       waitingOpponent: 'Live Peek...',
       blindBadge: '🙈 Blind Duel',
       hintCopyDrag: 'Recreate the original • Drag to paint',
@@ -129,6 +150,8 @@
       hintWordDots: 'Pointillism ON — tap dots to draw!',
       hintCustom: 'Paint with full colors & brush texture! [I] Eyedropper',
       hintEyedrop: 'Eyedropper ON — click either canvas to sample a color!',
+      hintFill: 'Fill Bucket ON — click an area to fill it!',
+      hintEraser: 'Eraser ON — drag to erase pixels!',
       paintGo: 'PAINT!',
       timesUp: "TIME'S UP!",
       voteTitle: 'Rate the Drawings!',
@@ -156,6 +179,11 @@
       metricLayout: 'Layout',
       metricStructure: 'Structure',
       metricPalette: 'Palette',
+      metricDetail: 'Subject',
+      metricForm: 'Form',
+      metricLinework: 'Linework',
+      metricPromptFit: 'Prompt Fit',
+      metricComposition: 'Composition',
       winsBy: 'wins',
       tieBanner: "🤝 It's a Tie!",
       noRecord: 'New',
@@ -167,12 +195,16 @@
       youSuffix: '(You)',
       noCanvas: 'No canvas',
       ptsUnit: 'pts',
-      creativityScore: 'Creativity Score',
+      creativityScore: 'Word Critique Score',
       colorsUsed: 'colors',
       coverage: 'filled',
       votedCount: 'voted',
       downloaded: 'Saved PNG!',
-      toastNoUndo: 'No Undo! Live with your brushstrokes.',
+      toastNoUndo: 'Undo is OFF! Enable it before starting.',
+      toastNoUndoLeft: 'Nothing to undo.',
+      toastUndoDone: 'Undid last stroke.',
+      toastTimeAdded: 'Added +30s!',
+      toastTimeCap: 'Maximum extra time reached.',
       toastTinyLock: 'Tiny Brush Only modifier is active!',
       toastGridCd: 'Grid cooling down',
       toastCodeErr: 'Enter a 4-letter room code.',
@@ -203,21 +235,24 @@
       vsWord: 'vs',
       finishEarlyBtn: '✓ Finish',
       searchPaintings: 'Search paintings...',
-      diffAll: 'All (30)',
+      diffAll: 'All (60)',
       diffEasy: '★',
       diffMed: '★★',
       diffHard: '★★★',
       toastFileTooLarge: 'Image file must be 12 MB or smaller.',
       noSearchMatches: 'No paintings match your filter.',
+      noUndoChip: 'NO UNDO',
+      noFillChip: 'NO FILL',
+      noEraserChip: 'NO ERASER',
     },
     ku: {
       pageTitle: 'شەڕە ئاڕت — ستۆدیۆی وێنەکێشانی خێرا',
       brand: 'شەڕە ئاڕت',
-      tagline: '٣٠ تابلۆی ڕاستەقینە، دوئێڵی ١بە١ و ستۆدیۆی تێکسچەر',
+      tagline: '٦٠ تابلۆی ڕاستەقینە، فڵچەی پرۆ و دوئێڵی ١بە١',
       welcomeTitle: 'بەخێربێیت بۆ شەڕە ئاڕت!',
       welcomeSub: 'پێش چوونە ژوورەوە ناوی هونەرمەندەکەت هەڵبژێرە.',
       artistNameLabel: 'ناوی یاریزان',
-      artistNamePlaceholder: 'نموونە: دارا، سارا، NMA',
+      artistNamePlaceholder: 'نموونە: دارا، سارا، ئازاد',
       randomBtn: 'هەڕەمەکی',
       nmaUnlocked: 'ڕووکاری مۆری شاهانە بۆ NMA کرایەوە!',
       enterStudio: 'چوونە ناو ستۆدیۆ',
@@ -231,7 +266,7 @@
       modeForgery: 'لاسایکردنەوەی تابلۆ',
       modeWord: 'وێنەکێشانی وشە',
       modeCustom: 'ستۆدیۆی تایبەت',
-      soloGalleryNote: '٣٠ تابلۆی ڕاستەقینەی مۆزەخانە • بە فلتەری ٥–٦ ڕەنگ',
+      soloGalleryNote: '٦٠ تابلۆی ڕاستەقینەی مۆزەخانە • بە فلتەری ٤–٦ ڕەنگ',
       wordModeHeading: 'چالێنجی وێنەکێشانی وشە',
       wordModeDesc: '١٥٤ وشەی خۆش لە ٧ بەشدا — لە مراوی و هەنارەوە تا قەڵای هەولێر و بەرازی باڵدار!',
       categoryLabel: 'جۆر',
@@ -246,19 +281,29 @@
       soloWordTip: 'لە کۆتاییدا وێنەکەت بە کوالێتی PNG دابەزێنە!',
       customHeading: 'ستۆدیۆی وێنەی تایبەت',
       lobbyCustomHeading: 'دوئێڵی وێنەی تایبەت',
-      customDesc: 'هەر وێنەیەک بەکاربهێنە بە هەموو ڕەنگەکان و فڵچەی ڕۆنی، ئاوی، ئاکریلیک یان تەباشیر!',
+      customDesc: 'هەر وێنەیەک بەکاربهێنە بە هەموو ڕەنگ و شێوەکان و فڵچەی ڕۆنی، ئاوی، ئاکریلیک، تەباشیر، سپرای، مارکەر، مەرەکەبی تیژ یان پڕژەی هونەری!',
       noCustomImg: 'وێنەیەک باربکە، لینک دابنێ، یان کلاسیکی هەڕەمەکی هەڵبژێرە!',
       uploadBtn: 'بارکردنی وێنە',
       randomClassicBtn: 'کلاسیکی هەڕەمەکی',
       urlPlaceholder: 'لینکی وێنە https://...',
       loadUrlBtn: 'هێنانی لینک',
       styleLabel: 'شێوازی بۆیاخ',
-      styleOil: '🛢️ ڕۆنی',
+      stylePixel: '◼ کلاسیک',
+      stylePointyInk: '✒️ مەرەکەبی تیژ',
+      styleSpray: '💨 سپرای',
+      styleMarker: '🖍️ مارکەر',
+      styleOil: '🎨 ڕۆنی',
       styleWatercolor: '💧 ئاوی',
-      styleAcrylic: '🎨 ئاکریلیک',
-      styleChalk: '🖍️ تەباشیر',
+      styleAcrylic: '🖌️ ئاکریلیک',
+      styleChalk: '✏️ تەباشیر',
+      styleSparkle: '✨ پڕژە',
       styleRandom: '🎲 هەڕەمەکی',
       timerLabel: 'کات',
+      optionalToolsLabel: 'ئامرازە ئارەزوومەندەکان',
+      optUndo: '↩️ گەڕانەوە',
+      optFill: '🪣 پڕکردنەوە',
+      optEraser: '🧽 سڕینەوە',
+      optProBrushes: '🎨 فڵچەی پرۆ',
       modifiersLabel: 'مۆدەکان',
       modTiny: 'فڵچەی بچووک',
       modPoint: 'تەنها خاڵ',
@@ -276,6 +321,7 @@
       keyBrushes: 'قەبارەی فڵچە',
       keyGridEye: 'تۆڕ / نموونەی ڕەنگ',
       strictRules: 'بێ گەڕانەوە • بێ پڕکردنەوە • بێ سڕینەوە',
+      allToolsUnlocked: 'هەموو ئامرازەکان کراوەن',
       leaveRoom: 'دەرچوون لە ژوور',
       roomCodeLabel: 'کۆدی ژوور',
       copyCode: 'کۆپیکردنی کۆد',
@@ -301,6 +347,7 @@
       accuracyLabel: 'خاڵ',
       drawThis: 'بیکێشە:',
       timeLabel: 'کات',
+      addTimeBtn: '+٣٠چ',
       quitBtn: 'دەرچوون',
       paletteLabel: 'ڕەنگەکان',
       brushLabel: 'فڵچە',
@@ -311,6 +358,11 @@
       assistLabel: 'یارمەتی',
       gridWord: 'تۆڕ',
       opacityLabel: 'ڕوونی',
+      toolDraw: 'کێشان',
+      toolFill: 'پڕکردنەوە',
+      toolEraser: 'سڕینەوە',
+      toolUndo: 'گەڕانەوە',
+      sizeShort: 'قەبارە',
       waitingOpponent: 'بەرامبەر...',
       blindBadge: '🙈 دوئێڵی شاراوە',
       hintCopyDrag: 'تابلۆی بنەڕەتی لاسای بکەرەوە • ڕایبکێشە',
@@ -319,6 +371,8 @@
       hintWordDots: 'مۆدی خاڵ چالاکە — خاڵ دابنێ!',
       hintCustom: 'بە هەموو ڕەنگەکان و تێکسچەری فڵچە بکێشە! [I] وەرگرتنی ڕەنگ',
       hintEyedrop: 'کرتە لە هەر کام تابلۆیەک بکە بۆ وەرگرتنی ڕەنگ!',
+      hintFill: 'پڕکردنەوە چالاکە — کرتە لە ناوچەیەک بکە بۆ پڕکردنەوە!',
+      hintEraser: 'سڕینەوە چالاکە — ڕایبکێشە بۆ سڕینەوەی پیکسڵەکان!',
       paintGo: 'بیکێشە!',
       timesUp: 'کات تەواو بوو!',
       voteTitle: 'دەنگ بە وێنەکان بدەن!',
@@ -346,6 +400,11 @@
       metricLayout: 'جێگیربوون',
       metricStructure: 'شێوە',
       metricPalette: 'تۆنی ڕەنگ',
+      metricDetail: 'ناوەڕۆک',
+      metricForm: 'پێکهاتە',
+      metricLinework: 'وردەکاری',
+      metricPromptFit: 'گونجان',
+      metricComposition: 'ڕێکخستن',
       winsBy: 'براوەیە',
       tieBanner: '🤝 یەکسانن!',
       noRecord: 'نوێ',
@@ -357,12 +416,16 @@
       youSuffix: '(تۆ)',
       noCanvas: 'بێ وێنە',
       ptsUnit: 'خاڵ',
-      creativityScore: 'خاڵی داهێنان',
+      creativityScore: 'هەڵسەنگاندنی وشە',
       colorsUsed: 'ڕەنگ',
       coverage: 'پڕکراوە',
       votedCount: 'دەنگیان دا',
       downloaded: 'وێنەکە دابەزێنرا!',
-      toastNoUndo: 'گەڕانەوە نییە! لەگەڵ هەڵەکانتدا بژی.',
+      toastNoUndo: 'گەڕانەوە ناچالاکە! پێش دەستپێکردن هەڵیبژێرە.',
+      toastNoUndoLeft: 'هیچ شتێک نییە بۆ گەڕانەوە.',
+      toastUndoDone: 'کۆتا هێڵ گەڕێندرایەوە.',
+      toastTimeAdded: '٣٠ چرکە زیادکرا!',
+      toastTimeCap: 'گەیشتیتە زۆرترین کاتی زیادە.',
       toastTinyLock: 'مۆدی فڵچەی بچووک چالاکە!',
       toastGridCd: 'تۆڕ پشوو دەدات',
       toastCodeErr: 'کۆدێکی ٤ پیتی بنووسە.',
@@ -393,12 +456,15 @@
       vsWord: 'بەرامبەر',
       finishEarlyBtn: '✓ تەواوبووم',
       searchPaintings: 'گەڕان بۆ تابلۆ...',
-      diffAll: 'هەمووی (٣٠)',
+      diffAll: 'هەمووی (٦٠)',
       diffEasy: '★',
       diffMed: '★★',
       diffHard: '★★★',
       toastFileTooLarge: 'قەبارەی وێنە نابێت لە ١٢ مێگابایت زیاتر بێت.',
       noSearchMatches: 'هیچ تابلۆیەک نەدۆزرایەوە.',
+      noUndoChip: 'بێ گەڕانەوە',
+      noFillChip: 'بێ پڕکردنەوە',
+      noEraserChip: 'بێ سڕینەوە',
     },
   };
 
@@ -406,7 +472,8 @@
   const RANDOM_NAMES_KU = ['دارا', 'سارا', 'ئازاد', 'کاردۆ', 'زانا', 'لانا', 'نارین', 'شیلان', 'ئاراس', 'هێلین'];
   const BRUSH_RADII = [5, 13, 30];
   const TINY_RADIUS = 2;
-  const CONCRETE_STYLES = ['oil', 'watercolor', 'acrylic', 'chalk'];
+  const CONCRETE_STYLES = ['pixel', 'pointy_ink', 'spray', 'marker', 'oil', 'watercolor', 'acrylic', 'chalk', 'sparkle'];
+  const SHAPE_ORDER = BRUSH_SHAPES.map((s) => s.id);
   const RECONNECT_BACKOFF_MS = [1500, 3000, 6000, 10000, 15000];
 
   function hexToRgb(hex) {
@@ -427,6 +494,7 @@
   const SoundFX = {
     ctx: null,
     muted: false,
+    unlocked: false,
     ensure() {
       if (this.muted) return null;
       if (!this.ctx) {
@@ -436,6 +504,19 @@
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return this.ctx;
+    },
+    unlock() {
+      if (this.unlocked || this.muted) return;
+      const ctx = this.ensure();
+      if (!ctx) return;
+      try {
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        this.unlocked = true;
+      } catch {}
     },
     tone(freq, dur, type = 'triangle', gainPeak = 0.08, delay = 0) {
       const ctx = this.ensure();
@@ -457,7 +538,11 @@
     brushClick(i) { this.tone(240 + i * 65, 0.055, 'square', 0.03); },
     gridChime() { this.tone(587, 0.14, 'sine', 0.06, 0); this.tone(880, 0.18, 'sine', 0.05, 0.06); },
     purpleSparkle() {
-      [523, 659, 784, 1046].forEach((f, idx) => this.tone(f, 0.18, idx === 3 ? 'triangle' : 'sine', 0.065, idx * 0.07));
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, idx) => {
+        this.tone(f, idx >= 4 ? 0.34 : 0.2, idx % 2 === 0 ? 'triangle' : 'sine', idx === 5 ? 0.08 : 0.065, idx * 0.055);
+      });
+      this.tone(261.63, 0.55, 'sine', 0.05, 0.04);
+      this.tone(392.0, 0.55, 'sine', 0.04, 0.09);
     },
     blocked() { this.tone(155, 0.12, 'sawtooth', 0.05, 0); this.tone(125, 0.14, 'sawtooth', 0.04, 0.07); },
     countdown(n) {
@@ -525,6 +610,8 @@
   };
 
   const dom = {
+    nmaThemeWave: $('nma-theme-wave'),
+    nmaCelebrationCanvas: $('nma-celebration-canvas'),
     toast: $('toast'),
     nameModal: $('name-modal'),
     welcomeForm: $('welcome-form'),
@@ -549,6 +636,12 @@
     btnSoloCustomRand: $('btn-solo-custom-rand'),
     soloStylePicker: $('solo-style-picker'),
     soloTimers: $('solo-timers'),
+    soloCustomDuration: $('solo-custom-duration'),
+    soloOptUndo: $('solo-opt-undo'),
+    soloOptFill: $('solo-opt-fill'),
+    soloOptEraser: $('solo-opt-eraser'),
+    soloOptPro: $('solo-opt-pro'),
+    soloOptProWrap: $('solo-opt-pro-wrap'),
     soloModifiersGroup: $('solo-modifiers-group'),
     soloModTiny: $('solo-mod-tiny'),
     soloModPoint: $('solo-mod-point'),
@@ -584,6 +677,12 @@
     lobbyStylePicker: $('lobby-style-picker'),
     lobbyGallery: $('lobby-gallery'),
     lobbyTimers: $('lobby-timers'),
+    lobbyCustomDuration: $('lobby-custom-duration'),
+    lobbyOptUndo: $('lobby-opt-undo'),
+    lobbyOptFill: $('lobby-opt-fill'),
+    lobbyOptEraser: $('lobby-opt-eraser'),
+    lobbyOptPro: $('lobby-opt-pro'),
+    lobbyOptProWrap: $('lobby-opt-pro-wrap'),
     lobbyModifiersGroup: $('lobby-modifiers-group'),
     lobbyModTiny: $('lobby-mod-tiny'),
     lobbyModPoint: $('lobby-mod-point'),
@@ -601,6 +700,7 @@
     wordPromptSub: $('word-prompt-sub'),
     timerHud: document.querySelector('#view-game .timer-hud'),
     timerDisplay: $('timer-display'),
+    btnAddTime: $('btn-add-time'),
     btnFinishEarly: $('btn-finish-early'),
     btnQuitGame: $('btn-quit-game'),
     liveStandings: $('live-standings'),
@@ -622,6 +722,18 @@
     canvasHint: $('canvas-hint'),
     countdownOverlay: $('countdown-overlay'),
     countdownText: $('countdown-text'),
+    proToolsBar: $('pro-tools-bar'),
+    proToolBtns: $('pro-tool-btns'),
+    btnToolDraw: $('btn-tool-draw'),
+    btnToolFill: $('btn-tool-fill'),
+    btnToolEraser: $('btn-tool-eraser'),
+    btnToolUndo: $('btn-tool-undo'),
+    undoCount: $('undo-count'),
+    proBrushesGroup: $('pro-brushes-group'),
+    proBrushStyle: $('pro-brush-style'),
+    proShapeBtns: $('pro-shape-btns'),
+    proSizeSlider: $('pro-size-slider'),
+    proSizeVal: $('pro-size-val'),
     toolDock: $('tool-dock'),
     customToolDock: $('custom-tool-dock'),
     paletteRange: $('palette-range'),
@@ -675,6 +787,7 @@
     swScoreBig: $('sw-score-big'),
     swGradeStamp: $('sw-grade-stamp'),
     swDetailBadge: $('sw-detail-badge'),
+    swMetrics: $('sw-metrics'),
     btnSwNew: $('btn-sw-new'),
     btnSwDownload: $('btn-sw-download'),
     btnSwHome: $('btn-sw-home'),
@@ -739,6 +852,10 @@
       duration: 60,
       tinyBrush: false,
       pointillism: false,
+      allowUndo: false,
+      allowFill: false,
+      allowEraser: false,
+      allowProBrushes: false,
     },
     soloSearchQuery: '',
     soloDifficultyFilter: 'all',
@@ -749,15 +866,23 @@
     activeCustomImage: null,
     activeTargetImageData: null,
     activeBrushStyle: 'pixel',
+    activeBrushShape: 'round',
+    activeTool: 'draw',
     activeLiveReveal: false,
     activePalette: [],
     activeRgbPalette: [],
     studioSwatchesList: [],
     activeDuration: 60,
+    extendedSeconds: 0,
     activeTinyBrush: false,
     activePointillism: false,
+    activeAllowUndo: false,
+    activeAllowFill: false,
+    activeAllowEraser: false,
+    activeAllowProBrushes: false,
     colorIndex: 0,
     brushIndex: 0,
+    proRadius: 5,
     customRadius: 5,
     customColorHex: '#241d17',
     customColorRgb: hexToRgb('#241d17'),
@@ -766,15 +891,18 @@
     strokeSeed: 1,
     strokePhase: 0,
     strokeMask: null,
+    undoStack: [],
     hasPaintedStroke: false,
+    lastNmaCelebratedAt: 0,
     roundSeq: 0,
     playerImageData: null,
     dirty: false,
     dirtySinceLive: false,
     drawing: false,
+    activePointerId: null,
     lastPt: null,
     hoverPt: null,
-    currentGrade: { score: 0, color: 0, layout: 0, structure: 0, palette: 0, coverage: 0 },
+    currentGrade: { score: 0, color: 0, layout: 0, structure: 0, palette: 0, detail: 0, coverage: 0 },
     lastScoreCalcAt: 0,
     lastRenderedScore: -1,
     lastTickSecond: -1,
@@ -820,6 +948,10 @@
       duration: 60,
       tinyBrush: false,
       pointillism: false,
+      allowUndo: false,
+      allowFill: false,
+      allowEraser: false,
+      allowProBrushes: false,
     },
     roomPlayers: [],
     opponentFrames: new Map(),
@@ -835,12 +967,28 @@
   function t(key) {
     return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
   }
+  function clampDuration(raw) {
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n)) return 60;
+    return Math.max(MIN_DURATION, Math.min(MAX_DURATION, n));
+  }
   function paintingTitle(p) { return state.lang === 'ku' ? p.titleKu : p.title; }
   function paintingArtist(p) { return state.lang === 'ku' ? p.artistKu : p.artist; }
   function wordMain(w) { return w ? (state.lang === 'ku' ? w.ku : w.en) : ''; }
   function wordSub(w) { return (!w || w.en === w.ku) ? '' : (state.lang === 'ku' ? w.en : w.ku); }
   function styleLabel(style) {
-    const map = { oil: 'styleOil', watercolor: 'styleWatercolor', acrylic: 'styleAcrylic', chalk: 'styleChalk', random: 'styleRandom' };
+    const map = {
+      pixel: 'stylePixel',
+      pointy_ink: 'stylePointyInk',
+      spray: 'styleSpray',
+      marker: 'styleMarker',
+      oil: 'styleOil',
+      watercolor: 'styleWatercolor',
+      acrylic: 'styleAcrylic',
+      chalk: 'styleChalk',
+      sparkle: 'styleSparkle',
+      random: 'styleRandom',
+    };
     return t(map[style] || 'styleOil');
   }
   function currentBgHex() { return state.isNma ? RAW_BG_NMA_HEX : RAW_BG_HEX; }
@@ -860,18 +1008,125 @@
     toastTimer = setTimeout(() => dom.toast.classList.remove('show'), 2300);
   }
 
+  // NMA Theme Celebration Burst (confetti ribbons + purple/gold stars + radial wave)
+  let celebrateRafId = 0;
+  let waveResetTimer = null;
+  function launchNmaCelebration() {
+    if (dom.nmaThemeWave) {
+      dom.nmaThemeWave.classList.remove('active');
+      void dom.nmaThemeWave.offsetWidth;
+      dom.nmaThemeWave.classList.add('active');
+      if (waveResetTimer) clearTimeout(waveResetTimer);
+      waveResetTimer = setTimeout(() => dom.nmaThemeWave.classList.remove('active'), 960);
+    }
+    const canvas = dom.nmaCelebrationCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (celebrateRafId) cancelAnimationFrame(celebrateRafId);
+
+    const vv = window.visualViewport;
+    const w = vv ? vv.width : window.innerWidth;
+    const h = vv ? vv.height : window.innerHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.floor(w * dpr));
+    canvas.height = Math.max(1, Math.floor(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const colors = ['#9333ea', '#7c3aed', '#c084fc', '#e879f9', '#facc15', '#fde047', '#ffffff', '#a855f7'];
+    const cx = w * 0.5;
+    const cy = h * 0.42;
+    const particles = [];
+    for (let i = 0; i < 88; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2.6 + Math.random() * 8.2;
+      const kind = i % 3 === 0 ? 'star' : (i % 5 === 0 ? 'spark' : 'ribbon');
+      particles.push({
+        x: cx + (Math.random() - 0.5) * 60,
+        y: cy + (Math.random() - 0.5) * 40,
+        vx: Math.cos(angle) * speed * (0.85 + Math.random() * 0.4),
+        vy: Math.sin(angle) * speed - 3.6 - Math.random() * 2.5,
+        g: 0.14 + Math.random() * 0.1,
+        drag: 0.986,
+        size: kind === 'ribbon' ? (7 + Math.random() * 7) : (5 + Math.random() * 6),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.24,
+        color: colors[i % colors.length],
+        kind,
+        life: 0,
+        maxLife: 95 + Math.random() * 55,
+      });
+    }
+
+    const drawStar = (px, py, r, pts, rot) => {
+      ctx.beginPath();
+      for (let k = 0; k < pts * 2; k++) {
+        const rad = k % 2 === 0 ? r : r * 0.45;
+        const a = rot + (k * Math.PI) / pts;
+        const sx = px + Math.cos(a) * rad;
+        const sy = py + Math.sin(a) * rad;
+        if (k === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const startTime = performance.now();
+    const frame = (now) => {
+      const elapsed = now - startTime;
+      ctx.clearRect(0, 0, w, h);
+      let alive = 0;
+      for (const p of particles) {
+        p.life++;
+        if (p.life >= p.maxLife) continue;
+        alive++;
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.g;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        const alpha = Math.max(0, 1 - Math.pow(p.life / p.maxLife, 1.6));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        if (p.kind === 'star') {
+          drawStar(p.x, p.y, p.size, 5, p.rot);
+        } else if (p.kind === 'spark') {
+          drawStar(p.x, p.y, p.size * 1.15, 4, p.rot);
+        } else {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillRect(-p.size * 0.55, -p.size * 0.24, p.size * 1.1, p.size * 0.48);
+        }
+        ctx.restore();
+      }
+      if (alive > 0 && elapsed < 2600) {
+        celebrateRafId = requestAnimationFrame(frame);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+        celebrateRafId = 0;
+      }
+    };
+    celebrateRafId = requestAnimationFrame(frame);
+  }
+
   function applyThemeForName(name, announce = false) {
     const shouldNma = isNmaName(name);
     const changed = shouldNma !== state.isNma;
     state.isNma = shouldNma;
     if (shouldNma) document.documentElement.dataset.theme = 'nma';
     else delete document.documentElement.dataset.theme;
+    const themeMeta = document.getElementById('meta-theme-color');
+    if (themeMeta) themeMeta.setAttribute('content', shouldNma ? '#f2ebff' : '#f0e8da');
     dom.nmaPreviewNote.classList.toggle('hidden', !shouldNma);
     const label = (name || '').trim() || (state.lang === 'ku' ? 'هونەرمەند' : 'Artist');
     document.querySelectorAll('.player-pill-name').forEach((el) => {
       el.textContent = shouldNma ? `✦ ${label}` : label;
     });
     if (announce && shouldNma && changed) {
+      state.lastNmaCelebratedAt = Date.now();
+      launchNmaCelebration();
       SoundFX.purpleSparkle();
       showToast(t('nmaUnlocked'));
     }
@@ -963,11 +1218,25 @@
       dlCtx.imageSmoothingEnabled = false;
       dlCtx.clearRect(0, 0, dlCanvas.width, dlCanvas.height);
       dlCtx.drawImage(img, 0, 0, dlCanvas.width, dlCanvas.height);
-      const a = document.createElement('a');
-      a.download = filename;
-      a.href = dlCanvas.toDataURL('image/png');
-      a.click();
-      showToast(t('downloaded'));
+      const triggerDownload = (href, revokeAfter = false) => {
+        const a = document.createElement('a');
+        a.download = filename;
+        a.href = href;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (revokeAfter) setTimeout(() => URL.revokeObjectURL(href), 10000);
+        showToast(t('downloaded'));
+      };
+      if (typeof dlCanvas.toBlob === 'function') {
+        dlCanvas.toBlob((blob) => {
+          if (blob) triggerDownload(URL.createObjectURL(blob), true);
+          else triggerDownload(dlCanvas.toDataURL('image/png'), false);
+        }, 'image/png');
+      } else {
+        triggerDownload(dlCanvas.toDataURL('image/png'), false);
+      }
     };
     img.src = dataUrl;
   }
@@ -1103,6 +1372,7 @@
     if (state.roomCode) renderLobby();
     if (state.phase === 'playing' || state.phase === 'countdown') {
       syncStudioLabels();
+      syncProToolsBar();
       updateGridHud(Date.now());
     }
     if (state.currentView === 'vote') { renderVoteHeader(); renderVotingGallery(); }
@@ -1123,10 +1393,22 @@
     dom.soloWordPane.classList.toggle('hidden', gm !== 'word');
     dom.soloCustomPane.classList.toggle('hidden', gm !== 'custom');
     dom.soloModifiersGroup.classList.toggle('hidden', gm === 'custom');
+    if (dom.soloOptProWrap) dom.soloOptProWrap.classList.toggle('hidden', gm === 'custom');
     dom.btnSoloStart.textContent = gm === 'word' ? t('startWord') : gm === 'custom' ? t('startCustom') : t('startPainting');
 
     dom.soloWordCats.querySelectorAll('.cat-btn').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.soloConfig.wordCategory));
     dom.soloStylePicker.querySelectorAll('.style-btn').forEach((b) => b.classList.toggle('active', b.dataset.style === state.soloConfig.brushStyle));
+
+    dom.soloTimers.querySelectorAll('.pill').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.duration) === state.soloConfig.duration);
+    });
+    if (dom.soloCustomDuration && document.activeElement !== dom.soloCustomDuration) {
+      dom.soloCustomDuration.value = String(state.soloConfig.duration);
+    }
+    if (dom.soloOptUndo) dom.soloOptUndo.checked = Boolean(state.soloConfig.allowUndo);
+    if (dom.soloOptFill) dom.soloOptFill.checked = Boolean(state.soloConfig.allowFill);
+    if (dom.soloOptEraser) dom.soloOptEraser.checked = Boolean(state.soloConfig.allowEraser);
+    if (dom.soloOptPro) dom.soloOptPro.checked = Boolean(state.soloConfig.allowProBrushes);
     syncCustomPreviews();
   }
 
@@ -1268,6 +1550,7 @@
     dom.lobbyWordPane.classList.toggle('hidden', gm !== 'word');
     dom.lobbyCustomPane.classList.toggle('hidden', gm !== 'custom');
     dom.lobbyModifiersGroup.classList.toggle('hidden', gm === 'custom');
+    if (dom.lobbyOptProWrap) dom.lobbyOptProWrap.classList.toggle('hidden', gm === 'custom');
 
     dom.lobbyWordCats.querySelectorAll('.cat-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.cat === (state.roomSettings.wordCategory || 'all'));
@@ -1291,6 +1574,16 @@
       b.classList.toggle('active', state.roomSettings.duration === Number(b.dataset.duration));
       b.disabled = !state.isHost;
     });
+    if (dom.lobbyCustomDuration) {
+      if (document.activeElement !== dom.lobbyCustomDuration) {
+        dom.lobbyCustomDuration.value = String(state.roomSettings.duration || 60);
+      }
+      dom.lobbyCustomDuration.disabled = !state.isHost;
+    }
+    if (dom.lobbyOptUndo) { dom.lobbyOptUndo.checked = Boolean(state.roomSettings.allowUndo); dom.lobbyOptUndo.disabled = !state.isHost; }
+    if (dom.lobbyOptFill) { dom.lobbyOptFill.checked = Boolean(state.roomSettings.allowFill); dom.lobbyOptFill.disabled = !state.isHost; }
+    if (dom.lobbyOptEraser) { dom.lobbyOptEraser.checked = Boolean(state.roomSettings.allowEraser); dom.lobbyOptEraser.disabled = !state.isHost; }
+    if (dom.lobbyOptPro) { dom.lobbyOptPro.checked = Boolean(state.roomSettings.allowProBrushes); dom.lobbyOptPro.disabled = !state.isHost; }
     dom.lobbyModTiny.checked = Boolean(state.roomSettings.tinyBrush);
     dom.lobbyModTiny.disabled = !state.isHost;
     dom.lobbyModPoint.checked = Boolean(state.roomSettings.pointillism);
@@ -1465,6 +1758,7 @@
     dom.studioSwatches.querySelectorAll('.swatch-btn').forEach((el) => {
       el.classList.toggle('active', el.dataset.hex === cleanHex);
     });
+    if (state.activeTool === 'eraser') setActiveTool('draw');
     SoundFX.colorClick(1);
     drawCursor();
   }
@@ -1472,6 +1766,7 @@
   function selectColor(idx) {
     if (state.gameMode === 'custom') return;
     if (idx < 0 || idx >= state.activePalette.length) return;
+    if (state.activeTool === 'eraser') setActiveTool('draw');
     if (state.colorIndex !== idx) {
       state.colorIndex = idx;
       SoundFX.colorClick(idx);
@@ -1480,13 +1775,161 @@
     }
   }
 
+  function getActiveStyle() {
+    if (state.gameMode === 'custom' || state.activeAllowProBrushes) return state.activeBrushStyle || 'pixel';
+    return 'pixel';
+  }
+
+  function getActiveShape() {
+    if (state.gameMode === 'custom' || state.activeAllowProBrushes) return state.activeBrushShape || 'round';
+    return 'round';
+  }
+
+  function getActiveRadius() {
+    if (state.gameMode === 'custom') return state.customRadius;
+    if (state.activeTinyBrush) return TINY_RADIUS;
+    if (state.activeAllowProBrushes) return state.proRadius;
+    return BRUSH_RADII[state.brushIndex];
+  }
+
+  function getActiveRgb() {
+    if (state.gameMode === 'custom') return state.customColorRgb;
+    return state.activeRgbPalette[state.colorIndex] || [20, 20, 20];
+  }
+
+  function updateUndoUI() {
+    if (dom.undoCount) dom.undoCount.textContent = String(state.undoStack.length);
+    if (dom.btnToolUndo) dom.btnToolUndo.disabled = !state.activeAllowUndo || state.undoStack.length === 0;
+  }
+
+  function pushUndoSnapshot() {
+    if (!state.activeAllowUndo || !state.playerImageData) return;
+    state.undoStack.push(new Uint8ClampedArray(state.playerImageData.data));
+    if (state.undoStack.length > MAX_UNDO) state.undoStack.shift();
+    updateUndoUI();
+  }
+
+  function performUndo() {
+    if (!state.activeAllowUndo) {
+      SoundFX.blocked();
+      if (dom.rulesStamp && !dom.rulesStamp.classList.contains('hidden')) {
+        dom.rulesStamp.classList.remove('shake');
+        void dom.rulesStamp.offsetWidth;
+        dom.rulesStamp.classList.add('shake');
+        setTimeout(() => dom.rulesStamp.classList.remove('shake'), 340);
+      }
+      showToast(t('toastNoUndo'), true);
+      return;
+    }
+    if (state.undoStack.length === 0 || !state.playerImageData) {
+      showToast(t('toastNoUndoLeft'));
+      return;
+    }
+    const prev = state.undoStack.pop();
+    state.playerImageData.data.set(prev);
+    paintCtx.putImageData(state.playerImageData, 0, 0);
+    state.dirty = false;
+    state.dirtySinceLive = true;
+    updateUndoUI();
+    SoundFX.brushClick(0);
+    if (state.gameMode !== 'word') computeAndUpdateScore(true, false);
+    showToast(t('toastUndoDone'));
+  }
+
+  function updateRulesStamp() {
+    if (!dom.rulesStamp) return;
+    const parts = [];
+    if (!state.activeAllowUndo) parts.push(t('noUndoChip'));
+    if (!state.activeAllowFill) parts.push(t('noFillChip'));
+    if (!state.activeAllowEraser) parts.push(t('noEraserChip'));
+    if (parts.length === 0) {
+      dom.rulesStamp.classList.add('hidden');
+    } else {
+      dom.rulesStamp.classList.remove('hidden');
+      dom.rulesStamp.textContent = parts.join(' • ');
+    }
+  }
+
+  function setActiveTool(tool) {
+    if (tool === 'fill' && !state.activeAllowFill) return;
+    if (tool === 'eraser' && !state.activeAllowEraser) return;
+    state.activeTool = tool;
+    if (state.eyedropperActive) {
+      state.eyedropperActive = false;
+      if (dom.btnEyedropper) dom.btnEyedropper.classList.remove('active');
+    }
+    if (dom.btnToolDraw) dom.btnToolDraw.classList.toggle('active', tool === 'draw');
+    if (dom.btnToolFill) dom.btnToolFill.classList.toggle('active', tool === 'fill');
+    if (dom.btnToolEraser) dom.btnToolEraser.classList.toggle('active', tool === 'eraser');
+    syncStudioLabels();
+    drawCursor();
+  }
+
+  function cycleBrushShape() {
+    if (!(state.gameMode === 'custom' || state.activeAllowProBrushes)) return;
+    const idx = SHAPE_ORDER.indexOf(state.activeBrushShape);
+    state.activeBrushShape = SHAPE_ORDER[(idx + 1) % SHAPE_ORDER.length];
+    SoundFX.brushClick(2);
+    syncProToolsBar();
+    drawCursor();
+  }
+
+  function syncProToolsBar() {
+    const hasAnyOptTool = state.activeAllowUndo || state.activeAllowFill || state.activeAllowEraser;
+    const showProBrushes = state.gameMode === 'custom' || state.activeAllowProBrushes;
+    const showBar = hasAnyOptTool || showProBrushes;
+
+    if (dom.proToolsBar) dom.proToolsBar.classList.toggle('hidden', !showBar);
+    if (views.game) views.game.classList.toggle('has-pro-bar', showBar);
+    if (dom.proToolBtns) dom.proToolBtns.classList.toggle('hidden', !hasAnyOptTool);
+    if (dom.btnToolDraw) dom.btnToolDraw.classList.toggle('hidden', !(state.activeAllowFill || state.activeAllowEraser));
+    if (dom.btnToolFill) dom.btnToolFill.classList.toggle('hidden', !state.activeAllowFill);
+    if (dom.btnToolEraser) dom.btnToolEraser.classList.toggle('hidden', !state.activeAllowEraser);
+    if (dom.btnToolUndo) dom.btnToolUndo.classList.toggle('hidden', !state.activeAllowUndo);
+    if (dom.proBrushesGroup) dom.proBrushesGroup.classList.toggle('hidden', !showProBrushes);
+
+    if (dom.btnToolDraw) dom.btnToolDraw.classList.toggle('active', state.activeTool === 'draw');
+    if (dom.btnToolFill) dom.btnToolFill.classList.toggle('active', state.activeTool === 'fill');
+    if (dom.btnToolEraser) dom.btnToolEraser.classList.toggle('active', state.activeTool === 'eraser');
+    updateUndoUI();
+
+    if (dom.proBrushStyle) {
+      dom.proBrushStyle.innerHTML = '';
+      for (const st of BRUSH_STYLES) {
+        if (st.id === 'random') continue;
+        const opt = document.createElement('option');
+        opt.value = st.id;
+        opt.textContent = `${st.icon || ''} ${state.lang === 'ku' ? st.ku : st.en}`.trim();
+        dom.proBrushStyle.appendChild(opt);
+      }
+      dom.proBrushStyle.value = state.activeBrushStyle || 'pixel';
+    }
+
+    if (dom.proShapeBtns) {
+      dom.proShapeBtns.querySelectorAll('.shape-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.shape === state.activeBrushShape);
+      });
+    }
+
+    const activeR = getActiveRadius();
+    const sizeLocked = state.activeTinyBrush && state.gameMode !== 'custom';
+    if (dom.proSizeSlider) {
+      dom.proSizeSlider.value = String(Math.max(1, Math.min(40, activeR)));
+      dom.proSizeSlider.disabled = sizeLocked;
+    }
+    if (dom.proSizeVal) dom.proSizeVal.textContent = `${activeR}px`;
+    updateRulesStamp();
+  }
+
   function syncBrushUI() {
     const locked = state.activeTinyBrush && state.gameMode !== 'custom';
     dom.brushControls.querySelectorAll('.brush-btn').forEach((b, i) => {
       b.classList.toggle('hidden', locked);
-      b.classList.toggle('active', !locked && i === state.brushIndex);
+      b.classList.toggle('active', !locked && !state.activeAllowProBrushes && i === state.brushIndex);
     });
     dom.tinyLockBadge.classList.toggle('hidden', !locked);
+    if (dom.proSizeSlider && !locked) dom.proSizeSlider.value = String(Math.max(1, Math.min(40, getActiveRadius())));
+    if (dom.proSizeVal) dom.proSizeVal.textContent = `${getActiveRadius()}px`;
     drawCursor();
   }
 
@@ -1500,64 +1943,120 @@
     }
     if (state.activeTinyBrush) { SoundFX.blocked(); showToast(t('toastTinyLock')); return; }
     const clamped = Math.max(0, Math.min(BRUSH_RADII.length - 1, idx));
-    if (clamped !== state.brushIndex) {
-      state.brushIndex = clamped;
-      SoundFX.brushClick(clamped);
-      syncBrushUI();
-    }
+    state.brushIndex = clamped;
+    state.proRadius = BRUSH_RADII[clamped];
+    SoundFX.brushClick(clamped);
+    syncBrushUI();
   }
 
   function stepBrush(delta) {
     if (state.gameMode === 'custom') {
-      const sizeBtns = Array.from(dom.studioSizeBtns.querySelectorAll('.size-btn'));
-      const cur = Math.max(0, sizeBtns.findIndex((b) => Number(b.dataset.radius) === state.customRadius));
-      selectBrush(cur + delta);
+      const nextR = Math.max(1, Math.min(40, state.customRadius + delta * 2));
+      state.customRadius = nextR;
+      dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((el) => el.classList.toggle('active', Number(el.dataset.radius) === nextR));
+      if (dom.proSizeSlider) dom.proSizeSlider.value = String(nextR);
+      if (dom.proSizeVal) dom.proSizeVal.textContent = `${nextR}px`;
+      SoundFX.brushClick(1);
+      drawCursor();
+      return;
+    }
+    if (state.activeAllowProBrushes && !state.activeTinyBrush) {
+      const nextR = Math.max(1, Math.min(40, state.proRadius + delta * 2));
+      state.proRadius = nextR;
+      if (dom.proSizeSlider) dom.proSizeSlider.value = String(nextR);
+      if (dom.proSizeVal) dom.proSizeVal.textContent = `${nextR}px`;
+      SoundFX.brushClick(1);
+      drawCursor();
       return;
     }
     selectBrush(state.brushIndex + delta);
   }
 
-  function getActiveRadius() {
-    if (state.gameMode === 'custom') return state.customRadius;
-    return state.activeTinyBrush ? TINY_RADIUS : BRUSH_RADII[state.brushIndex];
-  }
-
-  function getActiveRgb() {
-    if (state.gameMode === 'custom') return state.customColorRgb;
-    return state.activeRgbPalette[state.colorIndex] || [20, 20, 20];
+  function traceCursorShape(ctx, cx, cy, r, shape) {
+    ctx.beginPath();
+    if (shape === 'square') {
+      ctx.rect(cx - r, cy - r, r * 2, r * 2);
+    } else if (shape === 'pointy') {
+      const half = Math.max(1.5, r * 0.5);
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + half, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - half, cy);
+      ctx.closePath();
+    } else if (shape === 'flat') {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-Math.PI / 4);
+      const thick = Math.max(2, r * 0.65);
+      ctx.rect(-thick * 0.5, -r, thick, r * 2);
+      ctx.restore();
+    } else if (shape === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : Math.max(1.2, r * 0.44);
+        const ang = (i * Math.PI) / 5 - Math.PI / 2;
+        const px = cx + Math.cos(ang) * rad;
+        const py = cy + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(cx, cy, Math.max(1.5, r), 0, Math.PI * 2);
+    }
   }
 
   function drawCursor() {
     cursorCtx.clearRect(0, 0, SIZE, SIZE);
     if (!state.hoverPt || state.phase !== 'playing') return;
     const { x, y } = state.hoverPt;
-    if (state.eyedropperActive) {
+    if (state.eyedropperActive || state.activeTool === 'fill') {
+      cursorCtx.save();
       cursorCtx.strokeStyle = '#111';
-      cursorCtx.lineWidth = 1.5;
+      cursorCtx.lineWidth = 2;
       cursorCtx.beginPath();
-      cursorCtx.moveTo(x - 5, y); cursorCtx.lineTo(x + 5, y);
-      cursorCtx.moveTo(x, y - 5); cursorCtx.lineTo(x, y + 5);
+      cursorCtx.moveTo(x - 6, y); cursorCtx.lineTo(x + 6, y);
+      cursorCtx.moveTo(x, y - 6); cursorCtx.lineTo(x, y + 6);
       cursorCtx.stroke();
+      cursorCtx.strokeStyle = state.activeTool === 'fill' ? '#2563eb' : '#fff';
+      cursorCtx.lineWidth = 1;
+      cursorCtx.beginPath();
+      cursorCtx.arc(x, y, 3.5, 0, Math.PI * 2);
+      cursorCtx.stroke();
+      cursorCtx.restore();
       return;
     }
-    const r = getActiveRadius();
+
+    const r = Math.max(1.5, getActiveRadius());
+    const style = getActiveStyle();
+    const shape = style === 'pointy_ink' && getActiveShape() === 'round'
+      ? 'pointy'
+      : style === 'marker' && getActiveShape() === 'round'
+        ? 'flat'
+        : getActiveShape();
+    const isEraser = state.activeTool === 'eraser' && state.activeAllowEraser;
     const hex = state.gameMode === 'custom' ? state.customColorHex : state.activePalette[state.colorIndex];
+
     cursorCtx.save();
+    if (isEraser) {
+      cursorCtx.setLineDash([3, 2]);
+    } else if (style === 'spray') {
+      cursorCtx.setLineDash([2, 2]);
+    }
     cursorCtx.strokeStyle = '#111';
-    cursorCtx.lineWidth = 1.5;
-    cursorCtx.beginPath();
-    cursorCtx.arc(x + 0.5, y + 0.5, Math.max(1.5, r), 0, Math.PI * 2);
+    cursorCtx.lineWidth = 1.6;
+    traceCursorShape(cursorCtx, x + 0.5, y + 0.5, r, shape);
     cursorCtx.stroke();
-    cursorCtx.strokeStyle = '#fff';
+
+    cursorCtx.strokeStyle = isEraser ? '#ef4444' : '#fff';
     cursorCtx.lineWidth = 1;
-    cursorCtx.beginPath();
-    cursorCtx.arc(x + 0.5, y + 0.5, Math.max(0.8, r - 0.8), 0, Math.PI * 2);
+    traceCursorShape(cursorCtx, x + 0.5, y + 0.5, Math.max(1, r - 0.8), shape);
     cursorCtx.stroke();
-    if (r >= 4 && hex) {
+    cursorCtx.setLineDash([]);
+
+    if (!isEraser && r >= 4 && hex) {
       cursorCtx.fillStyle = hex;
-      cursorCtx.globalAlpha = 0.3;
-      cursorCtx.beginPath();
-      cursorCtx.arc(x + 0.5, y + 0.5, r - 1, 0, Math.PI * 2);
+      cursorCtx.globalAlpha = style === 'spray' ? 0.16 : 0.28;
+      traceCursorShape(cursorCtx, x + 0.5, y + 0.5, Math.max(1, r - 1), shape);
       cursorCtx.fill();
     }
     cursorCtx.restore();
@@ -1566,6 +2065,7 @@
   function toggleEyedropper(forceVal) {
     if (state.gameMode !== 'custom') return;
     state.eyedropperActive = typeof forceVal === 'boolean' ? forceVal : !state.eyedropperActive;
+    if (state.eyedropperActive) state.activeTool = 'draw';
     dom.btnEyedropper.classList.toggle('active', state.eyedropperActive);
     syncStudioLabels();
     drawCursor();
@@ -1588,27 +2088,62 @@
     showToast(t('toastSampled'));
   }
 
+  function addExtraTime() {
+    if (state.phase !== 'playing') return;
+    if (state.mode === 'multi') {
+      if (!state.isHost) return;
+      sendWs({ type: 'extend_time', seconds: 30 });
+      return;
+    }
+    const rem = MAX_EXTEND_PER_ROUND - state.extendedSeconds;
+    if (rem <= 0) {
+      showToast(t('toastTimeCap'), true);
+      return;
+    }
+    const actual = Math.min(30, rem);
+    state.roundEndsAt += actual * 1000;
+    state.activeDuration += actual;
+    state.extendedSeconds += actual;
+    if (dom.btnAddTime) dom.btnAddTime.disabled = state.extendedSeconds >= MAX_EXTEND_PER_ROUND;
+    SoundFX.gridChime();
+    showToast(`+${actual}s!`);
+  }
+
   // =========================================================================
-  // Painting Engine (uses SHARA_BRUSHES v4)
+  // Painting Engine (uses SHARA_BRUSHES v5)
   // =========================================================================
   function stampAt(cx, cy, dx = 1, dy = 0) {
     if (!state.playerImageData) return;
     state.strokeSeed = (state.strokeSeed + 1) & 0xffff;
-    stampBrush({
-      data: state.playerImageData.data,
-      size: SIZE,
-      cx,
-      cy,
-      dx,
-      dy,
-      radius: getActiveRadius(),
-      rgb: getActiveRgb(),
-      opacity: state.gameMode === 'custom' ? state.brushOpacity : 1,
-      style: state.gameMode === 'custom' ? state.activeBrushStyle : 'pixel',
-      seed: state.strokeSeed,
-      strokePhase: state.strokePhase,
-      strokeMask: state.strokeMask,
-    });
+    if (state.activeTool === 'eraser' && state.activeAllowEraser) {
+      eraseBrush({
+        data: state.playerImageData.data,
+        size: SIZE,
+        cx,
+        cy,
+        dx,
+        dy,
+        radius: getActiveRadius(),
+        shape: getActiveShape(),
+      });
+    } else {
+      stampBrush({
+        data: state.playerImageData.data,
+        size: SIZE,
+        cx,
+        cy,
+        dx,
+        dy,
+        radius: getActiveRadius(),
+        rgb: getActiveRgb(),
+        opacity: state.gameMode === 'custom' ? state.brushOpacity : 1,
+        style: getActiveStyle(),
+        shape: getActiveShape(),
+        seed: state.strokeSeed,
+        strokePhase: state.strokePhase,
+        strokeMask: state.strokeMask,
+      });
+    }
     if (!state.hasPaintedStroke) {
       state.hasPaintedStroke = true;
       if (dom.btnFinishEarly && state.mode === 'solo') dom.btnFinishEarly.disabled = false;
@@ -1621,8 +2156,8 @@
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
-    const activeStyle = state.gameMode === 'custom' ? state.activeBrushStyle : 'pixel';
-    const step = Math.max(1, getActiveRadius() * (activeStyle === 'watercolor' ? 0.5 : 0.4));
+    const activeStyle = getActiveStyle();
+    const step = Math.max(1, getActiveRadius() * (activeStyle === 'watercolor' ? 0.5 : activeStyle === 'spray' ? 0.65 : 0.4));
     const steps = Math.max(1, Math.ceil(dist / step));
     for (let s = 0; s <= steps; s++) {
       const ratio = s / steps;
@@ -1647,9 +2182,41 @@
       sampleFromCanvas(dom.paintCanvas, e);
       return;
     }
-    try { dom.paintCanvas.setPointerCapture(e.pointerId); } catch {}
     const pt = getCoords(dom.paintCanvas, e);
+    if (state.activeTool === 'fill' && state.activeAllowFill && state.playerImageData) {
+      const preSnap = state.activeAllowUndo ? new Uint8ClampedArray(state.playerImageData.data) : null;
+      const changed = floodFill({
+        data: state.playerImageData.data,
+        size: SIZE,
+        x: pt.x,
+        y: pt.y,
+        rgb: getActiveRgb(),
+        tolerance: 14,
+      });
+      if (changed) {
+        if (preSnap) {
+          state.undoStack.push(preSnap);
+          if (state.undoStack.length > MAX_UNDO) state.undoStack.shift();
+          updateUndoUI();
+        }
+        if (!state.hasPaintedStroke) {
+          state.hasPaintedStroke = true;
+          if (dom.btnFinishEarly && state.mode === 'solo') dom.btnFinishEarly.disabled = false;
+        }
+        paintCtx.putImageData(state.playerImageData, 0, 0);
+        state.dirty = false;
+        state.dirtySinceLive = true;
+        SoundFX.colorClick(3);
+        if (state.gameMode !== 'word') computeAndUpdateScore(true, false);
+      }
+      return;
+    }
+
+    if (state.drawing && state.activePointerId !== null && state.activePointerId !== e.pointerId) return;
+    try { dom.paintCanvas.setPointerCapture(e.pointerId); } catch {}
+    pushUndoSnapshot();
     state.drawing = true;
+    state.activePointerId = e.pointerId;
     state.lastPt = pt;
     state.hoverPt = pt;
     state.strokePhase = Math.random() * 6.28318;
@@ -1659,19 +2226,30 @@
   }
 
   function onPointerMove(e) {
+    if (state.drawing && state.activePointerId !== null && e.pointerId !== state.activePointerId) return;
+    if (state.drawing && state.phase === 'playing' && !state.activePointillism) {
+      const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+      const list = coalesced && coalesced.length > 0 ? coalesced : [e];
+      for (const ev of list) {
+        const p = getCoords(dom.paintCanvas, ev);
+        state.hoverPt = p;
+        if (state.lastPt) stampLine(state.lastPt.x, state.lastPt.y, p.x, p.y);
+        else stampAt(p.x, p.y, 1, 0);
+        state.lastPt = p;
+      }
+      drawCursor();
+      return;
+    }
     const pt = getCoords(dom.paintCanvas, e);
     state.hoverPt = pt;
-    if (state.drawing && state.phase === 'playing' && !state.activePointillism) {
-      if (state.lastPt) stampLine(state.lastPt.x, state.lastPt.y, pt.x, pt.y);
-      else stampAt(pt.x, pt.y, 1, 0);
-      state.lastPt = pt;
-    }
     drawCursor();
   }
 
   function onPointerUp(e) {
     if (!state.drawing) return;
+    if (state.activePointerId !== null && e.pointerId !== state.activePointerId) return;
     state.drawing = false;
+    state.activePointerId = null;
     state.lastPt = null;
     if (e.pointerType === 'touch') {
       state.hoverPt = null;
@@ -1688,7 +2266,7 @@
   }
 
   // =========================================================================
-  // Scoring (SHARA_GRADER v4 4-Metric Perceptual Engine)
+  // Scoring (SHARA_GRADER v5 Perceptual Similarity + Word Critique Engine)
   // =========================================================================
   function renderScoreHud(score) {
     if (score === state.lastRenderedScore) return;
@@ -1710,34 +2288,6 @@
     renderScoreHud(res.score);
   }
 
-  function calculateWordCreativity() {
-    if (!state.playerImageData) return { score: 0, colorsUsed: 0, coveragePct: 0 };
-    const data = state.playerImageData.data;
-    let painted = 0;
-    let edges = 0;
-    const colorSet = new Set();
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
-        const idx = (y * SIZE + x) * 4;
-        if (data[idx + 3] < 10) continue;
-        painted++;
-        colorSet.add((data[idx] << 16) | (data[idx + 1] << 8) | data[idx + 2]);
-        if (x + 1 < SIZE) {
-          const n = idx + 4;
-          if (data[n + 3] < 10 || data[n] !== data[idx] || data[n + 1] !== data[idx + 1]) edges++;
-        }
-      }
-    }
-    if (!painted) return { score: 0, colorsUsed: 0, coveragePct: 0 };
-    const cov = painted / (SIZE * SIZE);
-    const edgeTarget = Math.round(SIZE * SIZE * 0.055);
-    return {
-      score: Math.round(Math.min(100, Math.min(1, cov / 0.28) * 40 + Math.min(1, colorSet.size / 5) * 35 + Math.min(1, edges / edgeTarget) * 25)),
-      colorsUsed: colorSet.size,
-      coveragePct: Math.round(cov * 100),
-    };
-  }
-
   function renderMetricBars(container, metrics) {
     if (!container) return;
     container.innerHTML = '';
@@ -1747,6 +2297,30 @@
       [t('metricLayout'), metrics.layout],
       [t('metricStructure'), metrics.structure],
       [t('metricPalette'), metrics.palette],
+    ];
+    if (metrics.detail !== undefined) {
+      items.push([t('metricDetail'), metrics.detail]);
+    }
+    for (const [label, val] of items) {
+      const row = document.createElement('div');
+      row.className = 'metric-row';
+      row.innerHTML = `
+        <div class="metric-row-head"><span>${label}</span><span class="keys-ltr">${Number(val || 0).toFixed(0)}</span></div>
+        <div class="metric-bar-bg"><div class="metric-bar-fill" style="width:${Math.min(100, Math.max(0, Number(val || 0)))}%"></div></div>
+      `;
+      container.appendChild(row);
+    }
+  }
+
+  function renderWordMetricBars(container, stats) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (!stats) return;
+    const items = [
+      [t('metricForm'), stats.form],
+      [t('metricLinework'), stats.detail],
+      [t('metricPromptFit'), stats.colorFit],
+      [t('metricComposition'), stats.composition],
     ];
     for (const [label, val] of items) {
       const row = document.createElement('div');
@@ -1769,7 +2343,9 @@
     if (state.liveFrameInterval) { clearInterval(state.liveFrameInterval); state.liveFrameInterval = null; }
     if (state.voteInterval) { clearInterval(state.voteInterval); state.voteInterval = null; }
     state.drawing = false;
+    state.activePointerId = null;
     state.lastPt = null;
+    if (dom.referenceEasel) dom.referenceEasel.classList.remove('ref-expanded');
   }
 
   function renderLoop() {
@@ -1819,6 +2395,11 @@
       dom.btnFinishEarly.classList.toggle('hidden', state.mode !== 'solo');
       dom.btnFinishEarly.disabled = !state.hasPaintedStroke;
     }
+    if (dom.btnAddTime) {
+      const canExtend = state.mode === 'solo' || (state.mode === 'multi' && state.isHost);
+      dom.btnAddTime.classList.toggle('hidden', !canExtend);
+      dom.btnAddTime.disabled = state.phase !== 'playing' || state.extendedSeconds >= MAX_EXTEND_PER_ROUND;
+    }
 
     if (isDuelLive) {
       const opp = state.roomPlayers.find((p) => p.id !== state.playerId);
@@ -1845,6 +2426,11 @@
       dom.targetTitle.textContent = paintingTitle(state.activePainting);
       dom.targetArtist.textContent = paintingArtist(state.activePainting);
       dom.canvasHint.textContent = state.activePointillism ? t('hintCopyDots') : t('hintCopyDrag');
+    }
+
+    if (!state.eyedropperActive) {
+      if (state.activeTool === 'fill' && state.activeAllowFill) dom.canvasHint.textContent = t('hintFill');
+      else if (state.activeTool === 'eraser' && state.activeAllowEraser) dom.canvasHint.textContent = t('hintEraser');
     }
 
     dom.gameModifiers.innerHTML = '';
@@ -1883,16 +2469,25 @@
     state.mode = cfg.mode;
     state.gameMode = cfg.gameMode || 'forgery';
     state.activeDuration = cfg.duration;
+    state.extendedSeconds = 0;
     state.activeTinyBrush = Boolean(cfg.tinyBrush) && state.gameMode !== 'custom';
     state.activePointillism = Boolean(cfg.pointillism) && state.gameMode !== 'custom';
+    state.activeAllowUndo = Boolean(cfg.allowUndo);
+    state.activeAllowFill = Boolean(cfg.allowFill);
+    state.activeAllowEraser = Boolean(cfg.allowEraser);
+    state.activeAllowProBrushes = state.gameMode === 'custom' ? true : Boolean(cfg.allowProBrushes);
     state.activeLiveReveal = Boolean(cfg.liveReveal);
     state.activeBrushStyle = state.gameMode === 'custom'
       ? (cfg.brushStyle === 'random' ? CONCRETE_STYLES[Math.floor(Math.random() * CONCRETE_STYLES.length)] : (cfg.brushStyle || 'oil'))
       : 'pixel';
+    state.activeBrushShape = 'round';
+    state.activeTool = 'draw';
+    state.undoStack = [];
+    state.proRadius = BRUSH_RADII[0];
 
     state.colorIndex = 0;
     state.brushIndex = 0;
-    state.currentGrade = { score: 0, color: 0, layout: 0, structure: 0, palette: 0, coverage: 0 };
+    state.currentGrade = { score: 0, color: 0, layout: 0, structure: 0, palette: 0, detail: 0, coverage: 0 };
     state.lastRenderedScore = -1;
     state.lastScoreCalcAt = 0;
     state.lastTickSecond = -1;
@@ -1960,6 +2555,7 @@
     state.phase = 'countdown';
 
     syncStudioLabels();
+    syncProToolsBar();
     dom.liveStandings.classList.toggle('hidden', !(state.mode === 'multi' && state.gameMode !== 'word' && !state.activeLiveReveal));
     if (state.mode === 'multi' && state.gameMode !== 'word' && !state.activeLiveReveal) {
       renderStandings(state.roomPlayers.map((p) => ({ id: p.id, name: p.name, score: 0 })));
@@ -1990,6 +2586,9 @@
         const left = state.roundStartsAt - now;
         if (left <= 0) {
           state.phase = 'playing';
+          if (dom.btnAddTime && !dom.btnAddTime.classList.contains('hidden')) {
+            dom.btnAddTime.disabled = state.extendedSeconds >= MAX_EXTEND_PER_ROUND;
+          }
           dom.countdownText.textContent = t('paintGo');
           SoundFX.countdown(0);
           setTimeout(() => { if (state.phase === 'playing') dom.countdownOverlay.classList.add('hidden'); }, 420);
@@ -2115,12 +2714,13 @@
     dom.swScoreBig.style.color = g.color;
     dom.swGradeStamp.textContent = g.label;
     dom.swDetailBadge.textContent = `${stats.colorsUsed} ${t('colorsUsed')} • ${stats.coveragePct}% ${t('coverage')}`;
+    renderWordMetricBars(dom.swMetrics, stats);
   }
 
   function finishSoloWordRound() {
     if (state.phase === 'idle') return;
     if (state.dirty) { paintCtx.putImageData(state.playerImageData, 0, 0); state.dirty = false; }
-    const stats = calculateWordCreativity();
+    const stats = gradeWordDrawing(state.playerImageData, state.activeWord);
     state.lastSoloWordStats = stats;
     state.lastExportDataUrl = composeSnapshot();
     state.phase = 'idle';
@@ -2138,7 +2738,18 @@
     let score = 0;
     let metrics = null;
     if (state.gameMode === 'word') {
-      score = calculateWordCreativity().score;
+      const wStats = gradeWordDrawing(state.playerImageData, state.activeWord);
+      score = wStats.score;
+      metrics = {
+        color: 0,
+        layout: 0,
+        structure: 0,
+        palette: 0,
+        form: wStats.form,
+        detail: wStats.detail,
+        colorFit: wStats.colorFit,
+        composition: wStats.composition,
+      };
     } else {
       computeAndUpdateScore(true, false);
       score = state.currentGrade.score;
@@ -2147,6 +2758,7 @@
         layout: state.currentGrade.layout,
         structure: state.currentGrade.structure,
         palette: state.currentGrade.palette,
+        detail: state.currentGrade.detail,
       };
     }
     const snapshot = composeSnapshot();
@@ -2364,11 +2976,15 @@
       if (!isWord && entry.metrics) {
         const mini = document.createElement('div');
         mini.className = 'card-metrics-mini';
+        const detailHtml = entry.metrics.detail !== undefined
+          ? `<span>${t('metricDetail')}<b>${Number(entry.metrics.detail).toFixed(0)}</b></span>`
+          : '';
         mini.innerHTML = `
           <span>${t('metricColor')}<b>${Number(entry.metrics.color).toFixed(0)}</b></span>
           <span>${t('metricLayout')}<b>${Number(entry.metrics.layout).toFixed(0)}</b></span>
           <span>${t('metricStructure')}<b>${Number(entry.metrics.structure).toFixed(0)}</b></span>
           <span>${t('metricPalette')}<b>${Number(entry.metrics.palette).toFixed(0)}</b></span>
+          ${detailHtml}
         `;
         card.appendChild(mini);
       }
@@ -2419,14 +3035,23 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (state.phase !== 'playing' && state.phase !== 'countdown') return;
 
-    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      SoundFX.blocked();
-      dom.rulesStamp.classList.remove('shake');
-      void dom.rulesStamp.offsetWidth;
-      dom.rulesStamp.classList.add('shake');
-      setTimeout(() => dom.rulesStamp.classList.remove('shake'), 340);
-      showToast(t('toastNoUndo'), true);
+      performUndo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      if (!state.activeAllowUndo) {
+        SoundFX.blocked();
+        if (dom.rulesStamp && !dom.rulesStamp.classList.contains('hidden')) {
+          dom.rulesStamp.classList.remove('shake');
+          void dom.rulesStamp.offsetWidth;
+          dom.rulesStamp.classList.add('shake');
+          setTimeout(() => dom.rulesStamp.classList.remove('shake'), 340);
+        }
+        showToast(t('toastNoUndo'), true);
+      }
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2452,6 +3077,10 @@
     else if (key === ']') stepBrush(1);
     else if (key === 'g') activateGridAssist();
     else if (key === 'i' && state.gameMode === 'custom') toggleEyedropper();
+    else if (key === 'b' && (state.activeAllowFill || state.activeAllowEraser)) setActiveTool('draw');
+    else if (key === 'f' && state.activeAllowFill) setActiveTool('fill');
+    else if (key === 'x' && state.activeAllowEraser) setActiveTool('eraser');
+    else if (key === 's') cycleBrushShape();
   }
 
   // =========================================================================
@@ -2584,9 +3213,22 @@
           duration: msg.duration,
           tinyBrush: msg.tinyBrush,
           pointillism: msg.pointillism,
+          allowUndo: msg.allowUndo,
+          allowFill: msg.allowFill,
+          allowEraser: msg.allowEraser,
+          allowProBrushes: msg.allowProBrushes,
           startsAt: msg.startsAt,
           endsAt: msg.endsAt,
         });
+        break;
+      case 'time_extended':
+        if (typeof msg.serverNow === 'number') state.serverOffsetMs = msg.serverNow - Date.now();
+        state.roundEndsAt = msg.endsAt;
+        state.activeDuration = msg.duration;
+        state.extendedSeconds += msg.addedSeconds || 30;
+        if (dom.btnAddTime) dom.btnAddTime.disabled = state.extendedSeconds >= MAX_EXTEND_PER_ROUND;
+        SoundFX.gridChime();
+        showToast(`+${msg.addedSeconds || 30}s!`);
         break;
       case 'scores':
         if (Array.isArray(msg.scores)) {
@@ -2672,7 +3314,7 @@
     document.querySelectorAll('.btn-sound-sync').forEach((b) => b.addEventListener('click', toggleSound));
     document.querySelectorAll('.btn-player-pill').forEach((b) => b.addEventListener('click', openNameModal));
 
-    dom.welcomeNameInput.addEventListener('input', () => applyThemeForName(dom.welcomeNameInput.value, false));
+    dom.welcomeNameInput.addEventListener('input', () => applyThemeForName(dom.welcomeNameInput.value, true));
     dom.btnRandomName.addEventListener('click', () => {
       const pool = state.lang === 'ku' ? RANDOM_NAMES_KU : RANDOM_NAMES_EN;
       const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -2687,7 +3329,14 @@
       if (!val) { showToast(t('toastEnterName'), true); dom.welcomeNameInput.focus(); return; }
       const wasNma = state.isNma;
       setPlayerName(val, { save: true, syncServer: true, announce: true });
-      if (!wasNma && !isNmaName(val)) showToast(t('toastNameUpdated'));
+      if (isNmaName(val) && Date.now() - state.lastNmaCelebratedAt > 2500) {
+        state.lastNmaCelebratedAt = Date.now();
+        launchNmaCelebration();
+        SoundFX.purpleSparkle();
+        showToast(t('nmaUnlocked'));
+      } else if (!wasNma && !isNmaName(val)) {
+        showToast(t('toastNameUpdated'));
+      }
       closeNameModal();
     });
     dom.btnCloseNameModal.addEventListener('click', () => {
@@ -2736,15 +3385,42 @@
     });
     dom.btnSoloCustomRand.addEventListener('click', () => pickRandomClassicForCustom('solo'));
     dom.soloTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
-      state.soloConfig.duration = Number(b.dataset.duration);
+      const dur = clampDuration(b.dataset.duration);
+      state.soloConfig.duration = dur;
+      if (dom.soloCustomDuration) dom.soloCustomDuration.value = String(dur);
       dom.soloTimers.querySelectorAll('.pill').forEach((el) => el.classList.toggle('active', el === b));
       SoundFX.colorClick(1);
     }));
+    if (dom.soloCustomDuration) {
+      dom.soloCustomDuration.addEventListener('input', () => {
+        const raw = Number(dom.soloCustomDuration.value);
+        if (Number.isFinite(raw) && raw >= MIN_DURATION && raw <= MAX_DURATION) {
+          state.soloConfig.duration = Math.round(raw);
+          dom.soloTimers.querySelectorAll('.pill').forEach((el) => {
+            el.classList.toggle('active', Number(el.dataset.duration) === state.soloConfig.duration);
+          });
+        }
+      });
+      dom.soloCustomDuration.addEventListener('change', () => {
+        const dur = clampDuration(dom.soloCustomDuration.value);
+        state.soloConfig.duration = dur;
+        dom.soloCustomDuration.value = String(dur);
+        dom.soloTimers.querySelectorAll('.pill').forEach((el) => {
+          el.classList.toggle('active', Number(el.dataset.duration) === dur);
+        });
+      });
+    }
+    if (dom.soloOptUndo) dom.soloOptUndo.addEventListener('change', () => { state.soloConfig.allowUndo = dom.soloOptUndo.checked; });
+    if (dom.soloOptFill) dom.soloOptFill.addEventListener('change', () => { state.soloConfig.allowFill = dom.soloOptFill.checked; });
+    if (dom.soloOptEraser) dom.soloOptEraser.addEventListener('change', () => { state.soloConfig.allowEraser = dom.soloOptEraser.checked; });
+    if (dom.soloOptPro) dom.soloOptPro.addEventListener('change', () => { state.soloConfig.allowProBrushes = dom.soloOptPro.checked; });
     dom.soloModTiny.addEventListener('change', () => { state.soloConfig.tinyBrush = dom.soloModTiny.checked; });
     dom.soloModPoint.addEventListener('change', () => { state.soloConfig.pointillism = dom.soloModPoint.checked; });
 
     dom.btnSoloStart.addEventListener('click', () => {
       SoundFX.ensure();
+      const dur = clampDuration(dom.soloCustomDuration ? dom.soloCustomDuration.value : state.soloConfig.duration);
+      state.soloConfig.duration = dur;
       const now = Date.now();
       startRound({
         mode: 'solo',
@@ -2754,11 +3430,15 @@
         customImage: state.soloConfig.gameMode === 'custom' ? state.soloCustomImage : null,
         brushStyle: state.soloConfig.brushStyle,
         liveReveal: false,
-        duration: state.soloConfig.duration,
+        duration: dur,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
+        allowUndo: state.soloConfig.allowUndo,
+        allowFill: state.soloConfig.allowFill,
+        allowEraser: state.soloConfig.allowEraser,
+        allowProBrushes: state.soloConfig.allowProBrushes,
         startsAt: now + 3000,
-        endsAt: now + 3000 + state.soloConfig.duration * 1000,
+        endsAt: now + 3000 + dur * 1000,
       });
     });
 
@@ -2825,11 +3505,36 @@
     });
     dom.btnLobbyCustomRand.addEventListener('click', () => pickRandomClassicForCustom('lobby'));
     dom.lobbyTimers.querySelectorAll('.pill').forEach((b) => b.addEventListener('click', () => {
-      if (state.isHost) sendWs({ type: 'update_settings', duration: Number(b.dataset.duration) });
+      if (state.isHost) sendWs({ type: 'update_settings', duration: clampDuration(b.dataset.duration) });
     }));
+    if (dom.lobbyCustomDuration) {
+      let durTimer = null;
+      dom.lobbyCustomDuration.addEventListener('input', () => {
+        if (!state.isHost) return;
+        const raw = Number(dom.lobbyCustomDuration.value);
+        if (!Number.isFinite(raw) || raw < MIN_DURATION || raw > MAX_DURATION) return;
+        clearTimeout(durTimer);
+        durTimer = setTimeout(() => sendWs({ type: 'update_settings', duration: Math.round(raw) }), 260);
+      });
+      dom.lobbyCustomDuration.addEventListener('change', () => {
+        if (!state.isHost) return;
+        const dur = clampDuration(dom.lobbyCustomDuration.value);
+        dom.lobbyCustomDuration.value = String(dur);
+        sendWs({ type: 'update_settings', duration: dur });
+      });
+    }
+    if (dom.lobbyOptUndo) dom.lobbyOptUndo.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', allowUndo: dom.lobbyOptUndo.checked }); });
+    if (dom.lobbyOptFill) dom.lobbyOptFill.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', allowFill: dom.lobbyOptFill.checked }); });
+    if (dom.lobbyOptEraser) dom.lobbyOptEraser.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', allowEraser: dom.lobbyOptEraser.checked }); });
+    if (dom.lobbyOptPro) dom.lobbyOptPro.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', allowProBrushes: dom.lobbyOptPro.checked }); });
     dom.lobbyModTiny.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', tinyBrush: dom.lobbyModTiny.checked }); });
     dom.lobbyModPoint.addEventListener('change', () => { if (state.isHost) sendWs({ type: 'update_settings', pointillism: dom.lobbyModPoint.checked }); });
     dom.btnLobbyStart.addEventListener('click', () => { if (state.isHost) { SoundFX.ensure(); sendWs({ type: 'start_game' }); } });
+
+    // One-time iOS Safari hardware AudioContext unlock on first user touch/pointer
+    const unlockOnce = () => SoundFX.unlock();
+    window.addEventListener('touchstart', unlockOnce, { once: true, passive: true });
+    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
 
     // Studio canvas & Eyedropper
     dom.paintCanvas.addEventListener('pointerdown', onPointerDown);
@@ -2838,11 +3543,70 @@
     window.addEventListener('pointercancel', onPointerUp);
     dom.paintCanvas.addEventListener('pointerleave', () => { state.hoverPt = null; drawCursor(); });
     dom.paintCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Required on iOS Safari to stop page scroll, bounce, pinch-zoom & magnifier loupe while painting
+    const preventCanvasTouch = (e) => { if (state.phase === 'playing') e.preventDefault(); };
+    dom.paintCanvas.addEventListener('touchstart', preventCanvasTouch, { passive: false });
+    dom.paintCanvas.addEventListener('touchmove', preventCanvasTouch, { passive: false });
+    dom.paintCanvas.addEventListener('gesturestart', preventCanvasTouch, { passive: false });
+    dom.paintCanvas.addEventListener('gesturechange', preventCanvasTouch, { passive: false });
+
     dom.targetCanvas.addEventListener('pointerdown', (e) => {
       if (state.phase === 'playing' && state.eyedropperActive) sampleFromCanvas(dom.targetCanvas, e);
     });
+    dom.targetCanvas.addEventListener('touchstart', (e) => {
+      if (state.phase === 'playing' && state.eyedropperActive) e.preventDefault();
+    }, { passive: false });
 
-    // Classic & Custom Studio tool controls
+    // Mobile tap-to-zoom on reference easel frame
+    const refFrame = dom.referenceEasel ? dom.referenceEasel.querySelector('.frame') : null;
+    if (refFrame) {
+      refFrame.addEventListener('click', () => {
+        if (window.innerWidth <= 760 && state.phase === 'playing' && !state.eyedropperActive) {
+          dom.referenceEasel.classList.toggle('ref-expanded');
+        }
+      });
+    }
+
+    // Classic, Optional Pro Tools & Custom Studio controls
+    if (dom.btnAddTime) dom.btnAddTime.addEventListener('click', addExtraTime);
+    if (dom.btnToolDraw) dom.btnToolDraw.addEventListener('click', () => setActiveTool('draw'));
+    if (dom.btnToolFill) dom.btnToolFill.addEventListener('click', () => setActiveTool('fill'));
+    if (dom.btnToolEraser) dom.btnToolEraser.addEventListener('click', () => setActiveTool('eraser'));
+    if (dom.btnToolUndo) dom.btnToolUndo.addEventListener('click', performUndo);
+    if (dom.proBrushStyle) {
+      dom.proBrushStyle.addEventListener('change', () => {
+        state.activeBrushStyle = dom.proBrushStyle.value;
+        if (state.gameMode === 'custom') {
+          dom.gameArtist.textContent = styleLabel(state.activeBrushStyle);
+          dom.targetArtist.textContent = styleLabel(state.activeBrushStyle);
+          dom.activeStylePill.textContent = styleLabel(state.activeBrushStyle);
+        }
+        SoundFX.brushClick(2);
+        drawCursor();
+      });
+    }
+    if (dom.proShapeBtns) {
+      dom.proShapeBtns.querySelectorAll('.shape-btn').forEach((b) => b.addEventListener('click', () => {
+        state.activeBrushShape = b.dataset.shape;
+        dom.proShapeBtns.querySelectorAll('.shape-btn').forEach((el) => el.classList.toggle('active', el === b));
+        SoundFX.brushClick(2);
+        drawCursor();
+      }));
+    }
+    if (dom.proSizeSlider) {
+      dom.proSizeSlider.addEventListener('input', () => {
+        const val = Math.max(1, Math.min(40, Number(dom.proSizeSlider.value) || 5));
+        if (state.gameMode === 'custom') {
+          state.customRadius = val;
+          dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((el) => el.classList.toggle('active', Number(el.dataset.radius) === val));
+        } else {
+          state.proRadius = val;
+        }
+        if (dom.proSizeVal) dom.proSizeVal.textContent = `${val}px`;
+        drawCursor();
+      });
+    }
+
     dom.brushControls.querySelectorAll('.brush-btn').forEach((b) => b.addEventListener('click', () => selectBrush(Number(b.dataset.brush))));
     dom.btnGrid.addEventListener('click', activateGridAssist);
     dom.btnGridCustom.addEventListener('click', activateGridAssist);
@@ -2851,6 +3615,8 @@
     dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((b) => b.addEventListener('click', () => {
       state.customRadius = Number(b.dataset.radius);
       dom.studioSizeBtns.querySelectorAll('.size-btn').forEach((el) => el.classList.toggle('active', el === b));
+      if (dom.proSizeSlider) dom.proSizeSlider.value = String(state.customRadius);
+      if (dom.proSizeVal) dom.proSizeVal.textContent = `${state.customRadius}px`;
       SoundFX.brushClick(1);
       drawCursor();
     }));
@@ -2919,6 +3685,10 @@
         duration: state.soloConfig.duration,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
+        allowUndo: state.soloConfig.allowUndo,
+        allowFill: state.soloConfig.allowFill,
+        allowEraser: state.soloConfig.allowEraser,
+        allowProBrushes: state.soloConfig.allowProBrushes,
         startsAt: now + 3000,
         endsAt: now + 3000 + state.soloConfig.duration * 1000,
       });
@@ -2934,6 +3704,10 @@
         duration: state.soloConfig.duration,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
+        allowUndo: state.soloConfig.allowUndo,
+        allowFill: state.soloConfig.allowFill,
+        allowEraser: state.soloConfig.allowEraser,
+        allowProBrushes: state.soloConfig.allowProBrushes,
         startsAt: now + 3000,
         endsAt: now + 3000 + state.soloConfig.duration * 1000,
       });
@@ -2955,6 +3729,10 @@
         duration: state.soloConfig.duration,
         tinyBrush: state.soloConfig.tinyBrush,
         pointillism: state.soloConfig.pointillism,
+        allowUndo: state.soloConfig.allowUndo,
+        allowFill: state.soloConfig.allowFill,
+        allowEraser: state.soloConfig.allowEraser,
+        allowProBrushes: state.soloConfig.allowProBrushes,
         startsAt: now + 3000,
         endsAt: now + 3000 + state.soloConfig.duration * 1000,
       });

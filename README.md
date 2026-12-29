@@ -1,20 +1,22 @@
-# SharaArt — شەڕە ئاڕت (v4)
+# SharaArt — شەڕە ئاڕت (v5)
 
 A lightweight, fast, playful multiplayer and single-player speed-painting studio built with vanilla HTML5/CSS3/JS (`200×200` 2D `<canvas>` pixel buffers scaled crisply with `image-rendering: pixelated`) and a hardened, stateless in-memory Node.js + `ws` server.
 
 ## Features
 
-- **30 Real Museum Paintings (`200×200`, 5–6 Perceptual Colors):** Actual public-domain masterpieces from Wikimedia Commons filtered with **CIELAB bilateral edge-preserving smoothing**, **saliency- & chroma-weighted K-Means++ quantization**, and **edge-protected `4×4` Bayer micro-shading** (`public/paintings/00.png`–`29.png`), with gallery **search** and **difficulty filtering (`★`–`★★★`)**.
+- **60 Real Museum Paintings (`200×200`, 4–6 Perceptual Colors):** Actual public-domain masterpieces from Wikimedia Commons — including **30 new easier classics** (`30`–`59`, `★`) — filtered with **CIELAB bilateral edge-preserving smoothing**, **saliency- & chroma-weighted K-Means++ quantization**, and **edge-protected `4×4` Bayer micro-shading** (`public/paintings/00.png`–`59.png`), with gallery **search** and **difficulty filtering (`★`–`★★★`)**.
+- **Custom Timers (`15–3600s`) & Live `+30s` Extension:** Choose preset pills (`45s`, `60s`, `90s`, `180s`, `300s`, `600s`) or type any custom duration before starting. During a round, Solo players and Multiplayer hosts can click **`+30s`** right on the clock HUD to extend time live (broadcast to all players).
+- **Optional Pre-Game Drawing Tools (`Undo`, `Fill`, `Eraser`, `Pro Brushes`):** Classic Copy & Word modes stay strict (`NO UNDO • NO FILL • NO ERASER`) by default, or enable any combination before starting:
+  - **↩️ Undo (`Ctrl+Z`)** — bounded 20-step history stack
+  - **🪣 Fill (`F`)** — iterative scanline flood-fill bucket
+  - **🧽 Eraser (`X`)** — shape-aware pixel eraser
+  - **🎨 Pro Brushes (`S` to cycle shapes)** — 5 brush shapes (`●` Round, `■` Square, `◆` Pointy, `╱` Flat, `★` Star), continuous `1–40px` size slider, and 9 styles: **Classic Pixel**, **Pointy Ink**, **Spray Can**, **Marker**, **Oil Paint**, **Watercolor**, **Acrylic**, **Chalk**, and **Scatter Dabs**
 - **1v1 Duels — Live Peek OR Blind Mode:** Host picks **1v1 Duel** (2-player cap) or **Party** (up to 8), and chooses **👀 Live Peek** (watch opponents paint live!) or **🙈 Blind** (keep canvases hidden until final reveal).
-- **Custom Image Studio Duel:** Upload any photo from your device (`<= 12 MB`), paste an internet image URL (proxied through a hardened, rate-limited SSRF-safe `/api/fetch-image` endpoint), or click **Random Classic**! Unlocks a **full color picker**, **eyedropper (`I`)**, **8 auto-extracted dominant colors (`1`–`8`)**, **6 brush sizes (`2–32px`, `[` / `]`)**, **opacity slider**, and **procedural brush-texture styles**:
-  - **Oil Paint (`oil`)** — cohesive directional impasto ridges + wet-on-wet pigment blending
-  - **Watercolor (`watercolor`)** — smooth stroke-masked translucent wet wash + edge pooling rings
-  - **Acrylic (`acrylic`)** — bold opaque strokes with canvas-weave tooth
-  - **Chalk (`chalk`)** — dry-media pastel grain locked to paper coordinates
-  - **Random (`random`)** — picks a surprise style for both competitors
-- **Upgraded 4-Metric Perceptual Grader + Accuracy Heatmap:** Grades every painting out of **100** in real time (~2–3ms) using **Color** (Redmean perceptual distance), **Layout** (`20×20` block match), **Structure** (`40×40` patch SSIM + Gaussian-smoothed Sobel edges), and **Palette** (soft trilinear `4×4×4` histogram intersection — no hard bin cliffs!). Toggle the **🔍 Accuracy Heatmap** on Solo results, finish solo rounds early when done, and celebrate winners with the Crown Banner & margin in Multiplayer!
+- **Custom Image Studio Duel:** Upload any photo from your device (`<= 12 MB`), paste an internet image URL (proxied through a hardened, rate-limited SSRF-safe `/api/fetch-image` endpoint), or click **Random Classic**! Unlocks a **full color picker**, **eyedropper (`I`)**, **8 auto-extracted dominant colors (`1`–`8`)**, **size presets (`2–32px`) + `1–40px` slider**, **opacity slider**, all **5 brush shapes**, and all **10 style options** (including `Random`).
+- **v5 Perceptual Similarity Grader & Smart Word Critique:** Grades artworks out of **100** using **auto global shift alignment** (up to `±16px`), **Color** (neighborhood-tolerant CIELAB ΔE), **Layout** (multi-scale `5×5`/`10×10`/`20×20` pyramid), **Structure** (`40×40` patch SSIM + 512-dim HOG orientation cosine similarity), **Palette** (soft trilinear `4×4×4` histogram + contrast range), and **Subject** (saliency-weighted focal accuracy), plus the **🔍 Accuracy Heatmap** toggle on Solo results! Word mode scores drawings with 4 smart critique bars: **Form**, **Linework**, **Prompt Fit**, and **Composition** (with fair monochrome sketch credit).
 - **Draw the Word (`154` Bilingual Prompts):** Fun prompts across 7 categories (**Animals**, **Food**, **Objects**, **Nature**, **Fantasy**, **Culture**, **Funny**) — from *Duck / مراوی* and *Erbil Citadel / قەڵای هەولێر* to *Flying Pig / بەرازی باڵدار* and *Pizza Monster / دێوی پیتزا* — plus host custom words and **1–5★** multiplayer star voting!
-- **Full Kurdish (Sorani) + RTL & Secret NMA Purple Theme:** Instant `EN` / `کوردی` toggle (`Fredoka` + `Nunito` / `Vazirmatn` with seamless cursive joining). Entering `NMA`, `nma`, `Nma`, or `نما` unlocks the royal purple studio theme!
+- **Full Kurdish (Sorani) + RTL & Secret Theme Celebration:** Instant `EN` / `کوردی` toggle (`Fredoka` + `Nunito` / `Vazirmatn` with seamless cursive joining), plus a hidden royal-purple theme with a particle confetti & radial wave celebration when unlocked.
+- **Mobile Phone Support (iOS Safari & Chrome):** Touch-native canvas drawing with scroll/zoom/loupe lock, multi-touch palm guard, tap-to-zoom reference preview, safe-area inset layout, `>= 16px` mobile inputs (no iOS auto-zoom), and iOS Safari audio unlock + Blob PNG downloads.
 - **Crisp `600×600` PNG Downloads** + **WebSocket Auto-Reconnect** with exponential backoff.
 
 ## Controls
@@ -22,12 +24,15 @@ A lightweight, fast, playful multiplayer and single-player speed-painting studio
 | Key | Action |
 | --- | --- |
 | `1`–`9`, `0` | Switch palette color (Copy & Word modes) / `1`–`8` extracted colors (Custom Studio) |
-| `Q` / `W` / `E` or `[` / `]` | Brush sizes (3 sizes in Copy/Word; 6 sizes in Custom Studio) |
+| `Q` / `W` / `E` or `[` / `]` | Brush sizes (3 sizes in Classic; continuous ±2px with Pro Brushes / Custom Studio) |
 | `G` | Grid overlay assist (cooldown in Copy/Word; free toggle in Custom Studio) |
 | `I` | Eyedropper (Custom Studio mode) |
+| `B` / `F` / `X` | Switch tool: Draw / Fill / Eraser (when enabled before round) |
+| `Ctrl+Z` | Undo last stroke (when Undo is enabled before round) |
+| `S` | Cycle brush shape (`●`, `■`, `◆`, `╱`, `★`) when Pro Brushes / Custom Studio is active |
 | `Esc` | Close artist name dialog (when name is already set) |
 
-Classic **Copy** & **Word** modes keep strict rules (`NO UNDO • NO FILL • NO ERASER`).
+Classic **Copy** & **Word** modes default to strict rules (`NO UNDO • NO FILL • NO ERASER`) unless optional tools are enabled before starting.
 
 ## Run Locally
 

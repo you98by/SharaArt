@@ -2,20 +2,26 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f0e8da" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>SharaArt — شەڕە ئاڕت | Speed-Painting Studio</title>
-  <meta name="description" content="SharaArt (شەڕە ئاڕت) — 30 real filtered masterpieces, 1v1 Live Peek or Blind duels, Draw the Word voting, and Custom Image Studio with Oil, Watercolor, Acrylic & Chalk brushes.">
+  <meta name="description" content="SharaArt (شەڕە ئاڕت) — 60 real filtered masterpieces, custom timers, full brushes/shapes/tools, perceptual similarity grading, 1v1 Live Peek or Blind duels & Draw the Word.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235c3d28'/%3E%3Cpath d='M16 5C9.5 5 5 9.8 5 15.8c0 5.4 4.2 10.2 9.9 10.2 1.8 0 2.9-1.1 2.9-2.5 0-.8-.4-1.5-.4-2.1 0-1.1.9-1.9 2.2-1.9h2.2c3 0 5.2-2.2 5.2-5.1C27 9.1 22.1 5 16 5z' fill='%23f6e8c8'/%3E%3Ccircle cx='10.5' cy='14' r='2.3' fill='%23d9322a'/%3E%3Ccircle cx='14.5' cy='9.8' r='2.3' fill='%23f5cb2f'/%3E%3Ccircle cx='20.5' cy='11' r='2.3' fill='%233ea647'/%3E%3Ccircle cx='22.2' cy='16' r='2.2' fill='%232752b5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800;900&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=4">
-  <script src="./paintings.js?v=4" defer></script>
-  <script src="./grader.js?v=4" defer></script>
-  <script src="./brushes.js?v=4" defer></script>
-  <script src="./game.js?v=4" defer></script>
+  <link rel="stylesheet" href="./style.css?v=5">
+  <script src="./paintings.js?v=5" defer></script>
+  <script src="./grader.js?v=5" defer></script>
+  <script src="./brushes.js?v=5" defer></script>
+  <script src="./game.js?v=5" defer></script>
 </head>
 <body>
+  <div id="nma-theme-wave" class="nma-theme-wave" aria-hidden="true"></div>
+  <canvas id="nma-celebration-canvas" class="nma-celebration-canvas" aria-hidden="true"></canvas>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- WELCOME / NAME MODAL -->
@@ -49,7 +55,7 @@
         <div class="form-field">
           <label for="welcome-name-input" data-i18n="artistNameLabel">Artist Name</label>
           <div class="name-input-row">
-            <input id="welcome-name-input" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, NMA" autocomplete="nickname">
+            <input id="welcome-name-input" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, Azad" autocomplete="nickname">
             <button id="btn-random-name" class="btn btn-small" type="button" data-i18n="randomBtn">Random</button>
           </div>
           <p id="nma-preview-note" class="nma-hint hidden" data-i18n="nmaUnlocked">Royal Purple Studio unlocked for NMA!</p>
@@ -74,7 +80,7 @@
           </svg>
           <div>
             <h1 data-i18n="brand">SharaArt</h1>
-            <p class="subtitle" data-i18n="tagline">30 real masterpieces, 1v1 duels &amp; textured Studio</p>
+            <p class="subtitle" data-i18n="tagline">60 real masterpieces, pro brushes &amp; 1v1 duels</p>
           </div>
         </div>
       </div>
@@ -105,15 +111,15 @@
           </div>
         </div>
 
-        <!-- Solo Forgery Gallery (30 real paintings) -->
+        <!-- Solo Forgery Gallery (60 real paintings) -->
         <div id="solo-forgery-pane">
           <div class="pane-subhead">
-            <span class="panel-note" data-i18n="soloGalleryNote">30 real museum paintings • Filtered to 5–6 colors</span>
+            <span class="panel-note" data-i18n="soloGalleryNote">60 real museum paintings • Filtered to 4–6 colors</span>
           </div>
           <div class="gallery-filter-bar">
             <input id="solo-gallery-search" type="search" data-i18n-placeholder="searchPaintings" placeholder="Search paintings..." aria-label="Search paintings">
             <div id="solo-diff-filter" class="pill-group diff-pills" role="group" aria-label="Difficulty filter">
-              <button type="button" class="pill active" data-diff="all" data-i18n="diffAll">All (30)</button>
+              <button type="button" class="pill active" data-diff="all" data-i18n="diffAll">All (60)</button>
               <button type="button" class="pill" data-diff="1" data-i18n="diffEasy">★</button>
               <button type="button" class="pill" data-diff="2" data-i18n="diffMed">★★</button>
               <button type="button" class="pill" data-diff="3" data-i18n="diffHard">★★★</button>
@@ -157,7 +163,7 @@
               </div>
               <div class="custom-inputs-col">
                 <h3 data-i18n="customHeading">Custom Image Studio</h3>
-                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!</p>
+                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, shapes, and Oil, Watercolor, Acrylic, Chalk, Spray, Marker, Pointy Ink or Scatter brushes!</p>
                 <div class="custom-btn-row">
                   <label class="btn btn-small btn-primary file-btn">
                     <span data-i18n="uploadBtn">Upload Image</span>
@@ -172,10 +178,15 @@
                 <div>
                   <span class="control-label" data-i18n="styleLabel">Painting Style</span>
                   <div id="solo-style-picker" class="style-grid">
-                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🛢️ Oil</button>
+                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🎨 Oil</button>
                     <button type="button" class="style-btn" data-style="watercolor" data-i18n="styleWatercolor">💧 Watercolor</button>
-                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🎨 Acrylic</button>
-                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">🖍️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🖌️ Acrylic</button>
+                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">✏️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="spray" data-i18n="styleSpray">💨 Spray</button>
+                    <button type="button" class="style-btn" data-style="marker" data-i18n="styleMarker">🖍️ Marker</button>
+                    <button type="button" class="style-btn" data-style="pointy_ink" data-i18n="stylePointyInk">✒️ Pointy Ink</button>
+                    <button type="button" class="style-btn" data-style="sparkle" data-i18n="styleSparkle">✨ Scatter</button>
+                    <button type="button" class="style-btn" data-style="pixel" data-i18n="stylePixel">◼ Classic</button>
                     <button type="button" class="style-btn" data-style="random" data-i18n="styleRandom">🎲 Random</button>
                   </div>
                 </div>
@@ -184,14 +195,44 @@
           </div>
         </div>
 
-        <div class="setup-bar">
+        <div class="setup-bar setup-bar-v5">
           <div class="control-group">
             <span class="control-label" data-i18n="timerLabel">Timer</span>
-            <div class="pill-group" id="solo-timers" role="radiogroup">
-              <button type="button" class="pill" data-duration="45">45s</button>
-              <button type="button" class="pill active" data-duration="60">60s</button>
-              <button type="button" class="pill" data-duration="90">90s</button>
-              <button type="button" class="pill" data-duration="180">180s</button>
+            <div class="timer-setup-row">
+              <div class="pill-group" id="solo-timers" role="radiogroup">
+                <button type="button" class="pill" data-duration="45">45s</button>
+                <button type="button" class="pill active" data-duration="60">60s</button>
+                <button type="button" class="pill" data-duration="90">90s</button>
+                <button type="button" class="pill" data-duration="180">180s</button>
+                <button type="button" class="pill" data-duration="300">300s</button>
+                <button type="button" class="pill" data-duration="600">600s</button>
+              </div>
+              <label class="custom-sec-wrap" title="Custom seconds (15–3600)">
+                <input id="solo-custom-duration" class="custom-sec-input" type="number" min="15" max="3600" step="5" value="60" aria-label="Custom seconds">
+                <span>s</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" data-i18n="optionalToolsLabel">Optional Tools</span>
+            <div class="toggle-group">
+              <label class="mod-toggle" for="solo-opt-undo">
+                <input type="checkbox" id="solo-opt-undo">
+                <span data-i18n="optUndo">↩️ Undo</span>
+              </label>
+              <label class="mod-toggle" for="solo-opt-fill">
+                <input type="checkbox" id="solo-opt-fill">
+                <span data-i18n="optFill">🪣 Fill</span>
+              </label>
+              <label class="mod-toggle" for="solo-opt-eraser">
+                <input type="checkbox" id="solo-opt-eraser">
+                <span data-i18n="optEraser">🧽 Eraser</span>
+              </label>
+              <label class="mod-toggle" id="solo-opt-pro-wrap" for="solo-opt-pro">
+                <input type="checkbox" id="solo-opt-pro">
+                <span data-i18n="optProBrushes">🎨 Pro Brushes</span>
+              </label>
             </div>
           </div>
 
@@ -223,7 +264,7 @@
 
           <div class="form-field">
             <label for="input-name" data-i18n="artistNameLabel">Artist Name</label>
-            <input id="input-name" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, NMA" autocomplete="nickname">
+            <input id="input-name" type="text" maxlength="18" data-i18n-placeholder="artistNamePlaceholder" placeholder="e.g. Dara, Sara, Azad" autocomplete="nickname">
           </div>
 
           <div class="create-btn-pair">
@@ -357,7 +398,7 @@
               </div>
               <div class="custom-inputs-col">
                 <h3 data-i18n="lobbyCustomHeading">Custom Image Duel</h3>
-                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, and textured Oil, Watercolor, Acrylic or Chalk brushes!</p>
+                <p class="custom-desc" data-i18n="customDesc">Use ANY photo with full colors, eyedropper, opacity, shapes, and Oil, Watercolor, Acrylic, Chalk, Spray, Marker, Pointy Ink or Scatter brushes!</p>
                 <div class="custom-btn-row">
                   <label class="btn btn-small btn-primary file-btn" id="lobby-upload-label">
                     <span data-i18n="uploadBtn">Upload Image</span>
@@ -372,10 +413,15 @@
                 <div>
                   <span class="control-label" data-i18n="styleLabel">Painting Style</span>
                   <div id="lobby-style-picker" class="style-grid">
-                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🛢️ Oil</button>
+                    <button type="button" class="style-btn active" data-style="oil" data-i18n="styleOil">🎨 Oil</button>
                     <button type="button" class="style-btn" data-style="watercolor" data-i18n="styleWatercolor">💧 Watercolor</button>
-                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🎨 Acrylic</button>
-                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">🖍️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="acrylic" data-i18n="styleAcrylic">🖌️ Acrylic</button>
+                    <button type="button" class="style-btn" data-style="chalk" data-i18n="styleChalk">✏️ Chalk</button>
+                    <button type="button" class="style-btn" data-style="spray" data-i18n="styleSpray">💨 Spray</button>
+                    <button type="button" class="style-btn" data-style="marker" data-i18n="styleMarker">🖍️ Marker</button>
+                    <button type="button" class="style-btn" data-style="pointy_ink" data-i18n="stylePointyInk">✒️ Pointy Ink</button>
+                    <button type="button" class="style-btn" data-style="sparkle" data-i18n="styleSparkle">✨ Scatter</button>
+                    <button type="button" class="style-btn" data-style="pixel" data-i18n="stylePixel">◼ Classic</button>
                     <button type="button" class="style-btn" data-style="random" data-i18n="styleRandom">🎲 Random</button>
                   </div>
                 </div>
@@ -384,14 +430,44 @@
           </div>
         </div>
 
-        <div class="setup-bar">
+        <div class="setup-bar setup-bar-v5">
           <div class="control-group">
             <span class="control-label" data-i18n="timerLabel">Timer</span>
-            <div class="pill-group" id="lobby-timers">
-              <button type="button" class="pill" data-duration="45">45s</button>
-              <button type="button" class="pill active" data-duration="60">60s</button>
-              <button type="button" class="pill" data-duration="90">90s</button>
-              <button type="button" class="pill" data-duration="180">180s</button>
+            <div class="timer-setup-row">
+              <div class="pill-group" id="lobby-timers">
+                <button type="button" class="pill" data-duration="45">45s</button>
+                <button type="button" class="pill active" data-duration="60">60s</button>
+                <button type="button" class="pill" data-duration="90">90s</button>
+                <button type="button" class="pill" data-duration="180">180s</button>
+                <button type="button" class="pill" data-duration="300">300s</button>
+                <button type="button" class="pill" data-duration="600">600s</button>
+              </div>
+              <label class="custom-sec-wrap" title="Custom seconds (15–3600)">
+                <input id="lobby-custom-duration" class="custom-sec-input" type="number" min="15" max="3600" step="5" value="60" aria-label="Custom seconds">
+                <span>s</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" data-i18n="optionalToolsLabel">Optional Tools</span>
+            <div class="toggle-group">
+              <label class="mod-toggle" for="lobby-opt-undo">
+                <input type="checkbox" id="lobby-opt-undo">
+                <span data-i18n="optUndo">↩️ Undo</span>
+              </label>
+              <label class="mod-toggle" for="lobby-opt-fill">
+                <input type="checkbox" id="lobby-opt-fill">
+                <span data-i18n="optFill">🪣 Fill</span>
+              </label>
+              <label class="mod-toggle" for="lobby-opt-eraser">
+                <input type="checkbox" id="lobby-opt-eraser">
+                <span data-i18n="optEraser">🧽 Eraser</span>
+              </label>
+              <label class="mod-toggle" id="lobby-opt-pro-wrap" for="lobby-opt-pro">
+                <input type="checkbox" id="lobby-opt-pro">
+                <span data-i18n="optProBrushes">🎨 Pro Brushes</span>
+              </label>
             </div>
           </div>
 
@@ -445,6 +521,7 @@
       <div class="timer-hud">
         <span class="timer-label" data-i18n="timeLabel">TIME</span>
         <span id="timer-display" class="timer-value">01:00</span>
+        <button id="btn-add-time" class="btn-add-time hidden" type="button" title="Add 30 seconds" data-i18n="addTimeBtn">+30s</button>
       </div>
 
       <div class="studio-actions">
@@ -464,6 +541,7 @@
             <canvas id="target-canvas" width="200" height="200" aria-label="Reference image"></canvas>
             <canvas id="target-grid" class="overlay-canvas" width="200" height="200"></canvas>
           </div>
+          <span class="ref-zoom-badge" aria-hidden="true">🔍</span>
         </div>
         <div class="plaque">
           <strong id="target-title">Masterpiece</strong>
@@ -500,6 +578,46 @@
         <span id="countdown-text">3</span>
       </div>
     </main>
+
+    <!-- Optional Drawing-App Pro Tools Bar (Undo/Fill/Eraser/Shapes/Styles/Size Slider) -->
+    <div id="pro-tools-bar" class="pro-tools-bar hidden" aria-label="Optional drawing tools">
+      <div id="pro-tool-btns" class="pro-group">
+        <button id="btn-tool-draw" class="pro-btn active" type="button" data-tool="draw" title="Draw [B]">🖌️ <span data-i18n="toolDraw">Draw</span> <kbd>B</kbd></button>
+        <button id="btn-tool-fill" class="pro-btn hidden" type="button" data-tool="fill" title="Fill [F]">🪣 <span data-i18n="toolFill">Fill</span> <kbd>F</kbd></button>
+        <button id="btn-tool-eraser" class="pro-btn hidden" type="button" data-tool="eraser" title="Eraser [X]">🧽 <span data-i18n="toolEraser">Eraser</span> <kbd>X</kbd></button>
+        <button id="btn-tool-undo" class="pro-btn hidden" type="button" title="Undo [Ctrl+Z]" disabled>↩️ <span data-i18n="toolUndo">Undo</span> <span id="undo-count" class="undo-count">0</span></button>
+      </div>
+
+      <div id="pro-brushes-group" class="pro-group hidden">
+        <label class="pro-select-wrap" title="Brush style">
+          <select id="pro-brush-style" aria-label="Brush style">
+            <option value="pixel">Classic Pixel</option>
+            <option value="pointy_ink">Pointy Ink</option>
+            <option value="spray">Spray Can</option>
+            <option value="marker">Marker</option>
+            <option value="oil">Oil Paint</option>
+            <option value="watercolor">Watercolor</option>
+            <option value="acrylic">Acrylic</option>
+            <option value="chalk">Chalk</option>
+            <option value="sparkle">Scatter Dabs</option>
+          </select>
+        </label>
+
+        <div id="pro-shape-btns" class="shape-btns" role="group" aria-label="Brush shape">
+          <button type="button" class="shape-btn active" data-shape="round" title="Round [S]">●</button>
+          <button type="button" class="shape-btn" data-shape="square" title="Square [S]">■</button>
+          <button type="button" class="shape-btn" data-shape="pointy" title="Pointy [S]">◆</button>
+          <button type="button" class="shape-btn" data-shape="flat" title="Flat [S]">╱</button>
+          <button type="button" class="shape-btn" data-shape="star" title="Star [S]">★</button>
+        </div>
+
+        <label class="pro-size-wrap" title="Brush size (1–40px)">
+          <span data-i18n="sizeShort">Size</span>
+          <input id="pro-size-slider" type="range" min="1" max="40" value="5">
+          <span id="pro-size-val" class="keys-ltr pro-size-val">5px</span>
+        </label>
+      </div>
+    </div>
 
     <!-- Classic Strict Tool Dock (Copy & Word modes) -->
     <footer id="tool-dock" class="tool-dock" aria-label="Painting tools">
@@ -676,11 +794,15 @@
           <div class="plaque"><strong id="sw-artist-name">Artist</strong><span id="sw-score-note">Creative Score</span></div>
         </div>
         <div class="score-summary">
-          <div id="sw-score-big" class="score-big">85</div>
+          <div class="score-hero">
+            <div id="sw-score-big" class="score-big">85</div>
+            <span class="score-out-of">/ 100</span>
+          </div>
           <div class="score-badges">
             <span id="sw-grade-stamp" class="grade-stamp">SUPER DOODLE</span>
             <span id="sw-detail-badge" class="best-badge">Colors used</span>
           </div>
+          <div id="sw-metrics" class="metric-bars word-metric-bars"></div>
         </div>
       </div>
       <div class="results-actions">

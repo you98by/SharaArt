@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '5.0.0';
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
@@ -49,10 +49,13 @@ const WS_MSG_LIMIT = 90;
 const WS_MSG_WINDOW_MS = 10000;
 const SNAPSHOT_RE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const ALLOWED_DURATIONS = new Set([45, 60, 90, 180]);
+const MIN_DURATION = 15;
+const MAX_DURATION = 3600;
+const MAX_EXTEND_PER_ROUND = 1800;
+const isValidDuration = (n) => Number.isInteger(n) && n >= MIN_DURATION && n <= MAX_DURATION;
 const ALLOWED_GAME_MODES = new Set(['forgery', 'word', 'custom']);
-const ALLOWED_STYLES = new Set(['oil', 'watercolor', 'acrylic', 'chalk', 'random']);
-const CONCRETE_STYLES = ['oil', 'watercolor', 'acrylic', 'chalk'];
+const ALLOWED_STYLES = new Set(['pixel', 'pointy_ink', 'spray', 'marker', 'oil', 'watercolor', 'acrylic', 'chalk', 'sparkle', 'random']);
+const CONCRETE_STYLES = ['pixel', 'pointy_ink', 'spray', 'marker', 'oil', 'watercolor', 'acrylic', 'chalk', 'sparkle'];
 const WORD_CATEGORIES = new Set(['all', 'animals', 'food', 'objects', 'nature', 'fantasy', 'culture', 'funny']);
 const START_DELAY_MS = 3000;
 const COLLECT_TIMEOUT_MS = 2500;
@@ -60,7 +63,7 @@ const VOTING_DURATION_MS = 25000;
 const HEARTBEAT_MS = 25000;
 const SWEEP_MS = 60000;
 const STALE_ROOM_MS = 2 * 60 * 60 * 1000;
-const PAINTING_COUNT = 30;
+const PAINTING_COUNT = 60;
 
 const CSP_HEADER =
   "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' ws: wss:; base-uri 'self'; form-action 'self'; frame-ancestors 'self';";
@@ -370,12 +373,17 @@ function clampScore(raw) {
 
 function sanitizeMetrics(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  return {
+  const out = {
     color: clampScore(raw.color),
     layout: clampScore(raw.layout),
     structure: clampScore(raw.structure),
     palette: clampScore(raw.palette),
   };
+  if (raw.detail !== undefined) out.detail = clampScore(raw.detail);
+  if (raw.form !== undefined) out.form = clampScore(raw.form);
+  if (raw.colorFit !== undefined) out.colorFit = clampScore(raw.colorFit);
+  if (raw.composition !== undefined) out.composition = clampScore(raw.composition);
+  return out;
 }
 
 function pickWord(category, customWord, lastWordId) {
@@ -695,7 +703,16 @@ function finalizeWordResults(room) {
     type: 'results',
     gameMode: 'word',
     word: room.activeWord,
-    settings: { duration: room.roundDuration, tinyBrush: room.roundTinyBrush, pointillism: room.roundPointillism, liveReveal: room.roundLiveReveal },
+    settings: {
+      duration: room.roundDuration,
+      tinyBrush: room.roundTinyBrush,
+      pointillism: room.roundPointillism,
+      liveReveal: room.roundLiveReveal,
+      allowUndo: room.roundAllowUndo,
+      allowFill: room.roundAllowFill,
+      allowEraser: room.roundAllowEraser,
+      allowProBrushes: room.roundAllowProBrushes,
+    },
     rankings,
   });
   broadcast(room, serializeRoomState(room));
@@ -739,6 +756,10 @@ function finalizeScoredRound(room) {
       tinyBrush: room.roundTinyBrush,
       pointillism: room.roundPointillism,
       liveReveal: room.roundLiveReveal,
+      allowUndo: room.roundAllowUndo,
+      allowFill: room.roundAllowFill,
+      allowEraser: room.roundAllowEraser,
+      allowProBrushes: room.roundAllowProBrushes,
     },
     rankings,
   });
@@ -867,6 +888,10 @@ function handleCreateRoom(ws, msg) {
       duration: 60,
       tinyBrush: false,
       pointillism: false,
+      allowUndo: false,
+      allowFill: false,
+      allowEraser: false,
+      allowProBrushes: false,
     },
     customImage: null,
     roundGameMode: 'forgery',
@@ -877,8 +902,13 @@ function handleCreateRoom(ws, msg) {
     activeBrushStyle: 'oil',
     lastWordId: null,
     roundDuration: 60,
+    extendedSeconds: 0,
     roundTinyBrush: false,
     roundPointillism: false,
+    roundAllowUndo: false,
+    roundAllowFill: false,
+    roundAllowEraser: false,
+    roundAllowProBrushes: false,
     startsAt: 0,
     endsAt: 0,
     votingEndsAt: 0,
@@ -1025,12 +1055,82 @@ function handleUpdateSettings(ws, msg) {
   }
   if (WORD_CATEGORIES.has(msg.wordCategory)) room.settings.wordCategory = msg.wordCategory;
   if (typeof msg.customWord === 'string') room.settings.customWord = sanitizeText(msg.customWord, MAX_CUSTOM_WORD_LEN);
-  if (ALLOWED_DURATIONS.has(msg.duration)) room.settings.duration = msg.duration;
+  if (isValidDuration(msg.duration)) room.settings.duration = msg.duration;
   if (typeof msg.tinyBrush === 'boolean') room.settings.tinyBrush = msg.tinyBrush;
   if (typeof msg.pointillism === 'boolean') room.settings.pointillism = msg.pointillism;
+  if (typeof msg.allowUndo === 'boolean') room.settings.allowUndo = msg.allowUndo;
+  if (typeof msg.allowFill === 'boolean') room.settings.allowFill = msg.allowFill;
+  if (typeof msg.allowEraser === 'boolean') room.settings.allowEraser = msg.allowEraser;
+  if (typeof msg.allowProBrushes === 'boolean') room.settings.allowProBrushes = msg.allowProBrushes;
 
   room.lastActivity = Date.now();
   broadcast(room, serializeRoomState(room));
+}
+
+function scheduleEndTimer(room) {
+  if (room.endTimer) {
+    clearTimeout(room.endTimer);
+    room.endTimer = null;
+  }
+  const delay = Math.max(0, room.endsAt - Date.now());
+  room.endTimer = setTimeout(() => {
+    room.endTimer = null;
+    if (!rooms.has(room.code)) return;
+    if (room.scoreInterval) {
+      clearInterval(room.scoreInterval);
+      room.scoreInterval = null;
+    }
+    room.state = 'collecting';
+    room.lastActivity = Date.now();
+    broadcast(room, { type: 'round_end', serverNow: Date.now() });
+
+    if (Array.from(room.players.values()).every((p) => p.submitted)) {
+      startVotingOrFinalize(room);
+      return;
+    }
+
+    room.collectTimer = setTimeout(() => {
+      room.collectTimer = null;
+      if (rooms.has(room.code)) startVotingOrFinalize(room);
+    }, COLLECT_TIMEOUT_MS);
+  }, delay);
+}
+
+function handleExtendTime(ws, msg) {
+  const ctx = getAuthorizedRoom(ws);
+  if (!ctx) return;
+  const { room, player } = ctx;
+
+  if (room.hostId !== player.id) {
+    sendJson(ws, { type: 'error', message: 'Only the room host can add extra time.' });
+    return;
+  }
+  if (room.state !== 'playing') {
+    sendJson(ws, { type: 'error', message: 'Can only add time while painting.' });
+    return;
+  }
+
+  const remainingCap = MAX_EXTEND_PER_ROUND - room.extendedSeconds;
+  if (remainingCap <= 0) {
+    sendJson(ws, { type: 'error', message: 'Maximum extra time reached for this round.' });
+    return;
+  }
+
+  const requested = Number.isInteger(msg.seconds) ? Math.max(15, Math.min(300, msg.seconds)) : 30;
+  const actual = Math.min(requested, remainingCap);
+  room.endsAt += actual * 1000;
+  room.roundDuration += actual;
+  room.extendedSeconds += actual;
+  room.lastActivity = Date.now();
+  scheduleEndTimer(room);
+
+  broadcast(room, {
+    type: 'time_extended',
+    addedSeconds: actual,
+    endsAt: room.endsAt,
+    duration: room.roundDuration,
+    serverNow: Date.now(),
+  });
 }
 
 function handleStartGame(ws) {
@@ -1056,8 +1156,13 @@ function handleStartGame(ws) {
 
   room.roundGameMode = room.settings.gameMode;
   room.roundDuration = room.settings.duration;
+  room.extendedSeconds = 0;
   room.roundTinyBrush = room.roundGameMode === 'custom' ? false : room.settings.tinyBrush;
   room.roundPointillism = room.roundGameMode === 'custom' ? false : room.settings.pointillism;
+  room.roundAllowUndo = Boolean(room.settings.allowUndo);
+  room.roundAllowFill = Boolean(room.settings.allowFill);
+  room.roundAllowEraser = Boolean(room.settings.allowEraser);
+  room.roundAllowProBrushes = room.roundGameMode === 'custom' ? true : Boolean(room.settings.allowProBrushes);
   room.roundLiveReveal = Boolean(room.settings.liveReveal);
 
   if (room.roundGameMode === 'word') {
@@ -1112,6 +1217,10 @@ function handleStartGame(ws) {
     duration: room.roundDuration,
     tinyBrush: room.roundTinyBrush,
     pointillism: room.roundPointillism,
+    allowUndo: room.roundAllowUndo,
+    allowFill: room.roundAllowFill,
+    allowEraser: room.roundAllowEraser,
+    allowProBrushes: room.roundAllowProBrushes,
     startDelayMs: START_DELAY_MS,
     serverNow: now,
     startsAt: room.startsAt,
@@ -1136,27 +1245,7 @@ function handleStartGame(ws) {
     }
   }, START_DELAY_MS);
 
-  room.endTimer = setTimeout(() => {
-    room.endTimer = null;
-    if (!rooms.has(room.code)) return;
-    if (room.scoreInterval) {
-      clearInterval(room.scoreInterval);
-      room.scoreInterval = null;
-    }
-    room.state = 'collecting';
-    room.lastActivity = Date.now();
-    broadcast(room, { type: 'round_end', serverNow: Date.now() });
-
-    if (Array.from(room.players.values()).every((p) => p.submitted)) {
-      startVotingOrFinalize(room);
-      return;
-    }
-
-    room.collectTimer = setTimeout(() => {
-      room.collectTimer = null;
-      if (rooms.has(room.code)) startVotingOrFinalize(room);
-    }, COLLECT_TIMEOUT_MS);
-  }, START_DELAY_MS + room.roundDuration * 1000);
+  scheduleEndTimer(room);
 }
 
 function handleScore(ws, msg) {
@@ -1532,6 +1621,7 @@ wss.on('connection', (ws) => {
       case 'set_custom_image': handleSetCustomImage(ws, msg); break;
       case 'update_settings': handleUpdateSettings(ws, msg); break;
       case 'start_game': handleStartGame(ws); break;
+      case 'extend_time': handleExtendTime(ws, msg); break;
       case 'score': handleScore(ws, msg); break;
       case 'live_frame': handleLiveFrame(ws, msg); break;
       case 'submit': handleSubmit(ws, msg); break;

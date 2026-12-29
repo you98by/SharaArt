@@ -24,11 +24,24 @@
   ];
 
   const BRUSH_STYLES = [
-    { id: 'oil', en: 'Oil Paint', ku: 'بۆیاخی ڕۆنی' },
-    { id: 'watercolor', en: 'Watercolor', ku: 'بۆیاخی ئاوی' },
-    { id: 'acrylic', en: 'Acrylic', ku: 'ئاکریلیک' },
-    { id: 'chalk', en: 'Chalk', ku: 'تەباشیر' },
-    { id: 'random', en: 'Random', ku: 'هەڕەمەکی' },
+    { id: 'pixel', en: 'Classic Pixel', ku: 'کلاسیک پیکسڵ', icon: '🖌️' },
+    { id: 'pointy_ink', en: 'Pointy Ink', ku: 'مەرەکەبی تیژ', icon: '✒️' },
+    { id: 'spray', en: 'Spray Can', ku: 'سپرای', icon: '💨' },
+    { id: 'marker', en: 'Marker', ku: 'مارکەر', icon: '🖍️' },
+    { id: 'oil', en: 'Oil Paint', ku: 'بۆیاخی ڕۆنی', icon: '🎨' },
+    { id: 'watercolor', en: 'Watercolor', ku: 'بۆیاخی ئاوی', icon: '💧' },
+    { id: 'acrylic', en: 'Acrylic', ku: 'ئاکریلیک', icon: '🖌️' },
+    { id: 'chalk', en: 'Chalk', ku: 'تەباشیر', icon: '✏️' },
+    { id: 'sparkle', en: 'Scatter Dabs', ku: 'پڕژەی هونەری', icon: '✨' },
+    { id: 'random', en: 'Random', ku: 'هەڕەمەکی', icon: '🎲' },
+  ];
+
+  const BRUSH_SHAPES = [
+    { id: 'round', symbol: '●', en: 'Round', ku: 'خڕ' },
+    { id: 'square', symbol: '■', en: 'Square', ku: 'چوارگۆشە' },
+    { id: 'pointy', symbol: '◆', en: 'Pointy', ku: 'تیژ' },
+    { id: 'flat', symbol: '╱', en: 'Flat', ku: 'تەخت' },
+    { id: 'star', symbol: '★', en: 'Star', ku: 'ئەستێرە' },
   ];
 
   const PAINTINGS = [
@@ -39,7 +52,7 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1889,
-    "src": "./paintings/00.png?v=4",
+    "src": "./paintings/00.png?v=5",
     "palette": [
       "#22272b",
       "#2c4296",
@@ -57,7 +70,7 @@
     "artist": "Da Vinci",
     "artistKu": "داڤینچی",
     "year": 1503,
-    "src": "./paintings/01.png?v=4",
+    "src": "./paintings/01.png?v=5",
     "palette": [
       "#2e1b2d",
       "#5a362a",
@@ -75,7 +88,7 @@
     "artist": "Edvard Munch",
     "artistKu": "ئێدڤارد مونک",
     "year": 1893,
-    "src": "./paintings/02.png?v=4",
+    "src": "./paintings/02.png?v=5",
     "palette": [
       "#484046",
       "#83654e",
@@ -93,7 +106,7 @@
     "artist": "Vermeer",
     "artistKu": "ڤیرمێر",
     "year": 1665,
-    "src": "./paintings/03.png?v=4",
+    "src": "./paintings/03.png?v=5",
     "palette": [
       "#251d11",
       "#3b4f60",
@@ -111,7 +124,7 @@
     "artist": "Hokusai",
     "artistKu": "هۆکوسای",
     "year": 1831,
-    "src": "./paintings/04.png?v=4",
+    "src": "./paintings/04.png?v=5",
     "palette": [
       "#112c51",
       "#2f5375",
@@ -129,7 +142,7 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/05.png?v=4",
+    "src": "./paintings/05.png?v=5",
     "palette": [
       "#474a1a",
       "#815508",
@@ -147,7 +160,7 @@
     "artist": "Gustav Klimt",
     "artistKu": "کلیمت",
     "year": 1908,
-    "src": "./paintings/06.png?v=4",
+    "src": "./paintings/06.png?v=5",
     "palette": [
       "#302618",
       "#8e72a8",
@@ -165,7 +178,7 @@
     "artist": "Mondrian",
     "artistKu": "مۆندریان",
     "year": 1930,
-    "src": "./paintings/07.png?v=4",
+    "src": "./paintings/07.png?v=5",
     "palette": [
       "#271f1e",
       "#085ea3",
@@ -182,7 +195,7 @@
     "artist": "Claude Monet",
     "artistKu": "مۆنێ",
     "year": 1872,
-    "src": "./paintings/08.png?v=4",
+    "src": "./paintings/08.png?v=5",
     "palette": [
       "#3f6a4c",
       "#817d4f",
@@ -200,7 +213,7 @@
     "artist": "Claude Monet",
     "artistKu": "مۆنێ",
     "year": 1899,
-    "src": "./paintings/09.png?v=4",
+    "src": "./paintings/09.png?v=5",
     "palette": [
       "#2f302a",
       "#4a6546",
@@ -218,7 +231,7 @@
     "artist": "Botticelli",
     "artistKu": "بۆتیچێلی",
     "year": 1485,
-    "src": "./paintings/10.png?v=4",
+    "src": "./paintings/10.png?v=5",
     "palette": [
       "#322b17",
       "#885328",
@@ -236,7 +249,7 @@
     "artist": "Grant Wood",
     "artistKu": "گرانت وود",
     "year": 1930,
-    "src": "./paintings/11.png?v=4",
+    "src": "./paintings/11.png?v=5",
     "palette": [
       "#171918",
       "#392711",
@@ -254,7 +267,7 @@
     "artist": "Friedrich",
     "artistKu": "فریدریش",
     "year": 1818,
-    "src": "./paintings/12.png?v=4",
+    "src": "./paintings/12.png?v=5",
     "palette": [
       "#131116",
       "#26272d",
@@ -272,7 +285,7 @@
     "artist": "Seurat",
     "artistKu": "سێورا",
     "year": 1886,
-    "src": "./paintings/13.png?v=4",
+    "src": "./paintings/13.png?v=5",
     "palette": [
       "#283932",
       "#5e526b",
@@ -290,7 +303,7 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/14.png?v=4",
+    "src": "./paintings/14.png?v=5",
     "palette": [
       "#1d253c",
       "#0d53b6",
@@ -308,7 +321,7 @@
     "artist": "Michelangelo",
     "artistKu": "میکێلانجێلۆ",
     "year": 1512,
-    "src": "./paintings/15.png?v=4",
+    "src": "./paintings/15.png?v=5",
     "palette": [
       "#442010",
       "#534726",
@@ -326,7 +339,7 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1888,
-    "src": "./paintings/16.png?v=4",
+    "src": "./paintings/16.png?v=5",
     "palette": [
       "#394521",
       "#a64102",
@@ -344,7 +357,7 @@
     "artist": "Fragonard",
     "artistKu": "فراگۆنارد",
     "year": 1767,
-    "src": "./paintings/17.png?v=4",
+    "src": "./paintings/17.png?v=5",
     "palette": [
       "#313036",
       "#50554c",
@@ -362,7 +375,7 @@
     "artist": "Delacroix",
     "artistKu": "دێلاکروا",
     "year": 1830,
-    "src": "./paintings/18.png?v=4",
+    "src": "./paintings/18.png?v=5",
     "palette": [
       "#26271d",
       "#554929",
@@ -380,7 +393,7 @@
     "artist": "Turner",
     "artistKu": "تێرنەر",
     "year": 1839,
-    "src": "./paintings/19.png?v=4",
+    "src": "./paintings/19.png?v=5",
     "palette": [
       "#4f2a17",
       "#8a672d",
@@ -398,7 +411,7 @@
     "artist": "Van Gogh",
     "artistKu": "ڤان گۆگ",
     "year": 1889,
-    "src": "./paintings/20.png?v=4",
+    "src": "./paintings/20.png?v=5",
     "palette": [
       "#192a2f",
       "#44281f",
@@ -416,7 +429,7 @@
     "artist": "Vermeer",
     "artistKu": "ڤیرمێر",
     "year": 1658,
-    "src": "./paintings/21.png?v=4",
+    "src": "./paintings/21.png?v=5",
     "palette": [
       "#1d1e20",
       "#142c4e",
@@ -434,7 +447,7 @@
     "artist": "Rembrandt",
     "artistKu": "ڕێمبرانت",
     "year": 1642,
-    "src": "./paintings/22.png?v=4",
+    "src": "./paintings/22.png?v=5",
     "palette": [
       "#291e12",
       "#443117",
@@ -452,7 +465,7 @@
     "artist": "Da Vinci",
     "artistKu": "داڤینچی",
     "year": 1498,
-    "src": "./paintings/23.png?v=4",
+    "src": "./paintings/23.png?v=5",
     "palette": [
       "#423220",
       "#705e43",
@@ -470,7 +483,7 @@
     "artist": "Raphael",
     "artistKu": "ڕافائێل",
     "year": 1511,
-    "src": "./paintings/24.png?v=4",
+    "src": "./paintings/24.png?v=5",
     "palette": [
       "#382415",
       "#75471c",
@@ -488,7 +501,7 @@
     "artist": "Rousseau",
     "artistKu": "ڕووسۆ",
     "year": 1897,
-    "src": "./paintings/25.png?v=4",
+    "src": "./paintings/25.png?v=5",
     "palette": [
       "#2d261c",
       "#76674a",
@@ -506,7 +519,7 @@
     "artist": "Whistler",
     "artistKu": "ویسلەر",
     "year": 1871,
-    "src": "./paintings/26.png?v=4",
+    "src": "./paintings/26.png?v=5",
     "palette": [
       "#1d1b10",
       "#464536",
@@ -524,7 +537,7 @@
     "artist": "Cézanne",
     "artistKu": "سێزان",
     "year": 1895,
-    "src": "./paintings/27.png?v=4",
+    "src": "./paintings/27.png?v=5",
     "palette": [
       "#312422",
       "#5a3720",
@@ -542,7 +555,7 @@
     "artist": "Millet",
     "artistKu": "مییێ",
     "year": 1857,
-    "src": "./paintings/28.png?v=4",
+    "src": "./paintings/28.png?v=5",
     "palette": [
       "#1a141d",
       "#382c27",
@@ -560,13 +573,527 @@
     "artist": "Hokusai",
     "artistKu": "هۆکوسای",
     "year": 1831,
-    "src": "./paintings/29.png?v=4",
+    "src": "./paintings/29.png?v=5",
     "palette": [
       "#061665",
       "#4d5346",
       "#2d5690",
       "#a92f19",
       "#dfe3d2"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 30,
+    "title": "Composition R/Y/B",
+    "titleKu": "پێکهاتەی سوور و زەرد و شین",
+    "artist": "Mondrian",
+    "artistKu": "مۆندریان",
+    "year": 1921,
+    "src": "./paintings/30.png?v=5",
+    "palette": [
+      "#252517",
+      "#214175",
+      "#c7412c",
+      "#e2ba47",
+      "#ccced2"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 31,
+    "title": "Suprematist Composition",
+    "titleKu": "پێکهاتەی سوپریماتیست",
+    "artist": "Malevich",
+    "artistKu": "مالێڤیچ",
+    "year": 1915,
+    "src": "./paintings/31.png?v=5",
+    "palette": [
+      "#221820",
+      "#01115f",
+      "#3d7f38",
+      "#d48217",
+      "#edeae8"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 32,
+    "title": "On White II",
+    "titleKu": "لەسەر سپی II",
+    "artist": "Kandinsky",
+    "artistKu": "کاندینسکی",
+    "year": 1923,
+    "src": "./paintings/32.png?v=5",
+    "palette": [
+      "#2e292a",
+      "#555d99",
+      "#856535",
+      "#d65321",
+      "#eebb23",
+      "#e5e4db"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 33,
+    "title": "The Yellow House",
+    "titleKu": "خانووە زەردەکە",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1888,
+    "src": "./paintings/33.png?v=5",
+    "palette": [
+      "#1c448c",
+      "#3f4b2f",
+      "#a97c1a",
+      "#928942",
+      "#c1ba6b",
+      "#cdb94b"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 34,
+    "title": "Almond Blossom",
+    "titleKu": "گوڵی بادەم",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1890,
+    "src": "./paintings/34.png?v=5",
+    "palette": [
+      "#375439",
+      "#739261",
+      "#4a94a4",
+      "#68aeb1",
+      "#bccb9e"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 35,
+    "title": "Wheatfield with Crows",
+    "titleKu": "کێڵگەی گەنم و قەلەڕەش",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1890,
+    "src": "./paintings/35.png?v=5",
+    "palette": [
+      "#1e3166",
+      "#2d5bc5",
+      "#b9863a",
+      "#95c0eb",
+      "#d8c428"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 36,
+    "title": "Irises",
+    "titleKu": "گوڵی سەوسەن",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1889,
+    "src": "./paintings/36.png?v=5",
+    "palette": [
+      "#3353a3",
+      "#4a6c72",
+      "#b47742",
+      "#87a942",
+      "#71b28d"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 37,
+    "title": "Poppy Field",
+    "titleKu": "کێڵگەی شەقایق",
+    "artist": "Claude Monet",
+    "artistKu": "مۆنێ",
+    "year": 1873,
+    "src": "./paintings/37.png?v=5",
+    "palette": [
+      "#44462c",
+      "#b2632d",
+      "#948652",
+      "#abd2d9",
+      "#e3e3d1"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 38,
+    "title": "San Giorgio at Dusk",
+    "titleKu": "سان جۆرجیۆ لە ئێوارەدا",
+    "artist": "Claude Monet",
+    "artistKu": "مۆنێ",
+    "year": 1908,
+    "src": "./paintings/38.png?v=5",
+    "palette": [
+      "#633828",
+      "#4378a9",
+      "#c5711f",
+      "#70a66d",
+      "#c6b837"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 39,
+    "title": "Woman with a Parasol",
+    "titleKu": "خانمە چەتربەدەستەکە",
+    "artist": "Claude Monet",
+    "artistKu": "مۆنێ",
+    "year": 1875,
+    "src": "./paintings/39.png?v=5",
+    "palette": [
+      "#39442c",
+      "#6b6f2f",
+      "#6d7c8b",
+      "#81a6c6",
+      "#bbbbb2"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 40,
+    "title": "The Dance",
+    "titleKu": "سەماکە",
+    "artist": "Henri Matisse",
+    "artistKu": "ماتیس",
+    "year": 1910,
+    "src": "./paintings/40.png?v=5",
+    "palette": [
+      "#1c6ed1",
+      "#f54418",
+      "#11a2a6",
+      "#f77743"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 41,
+    "title": "Goldfish",
+    "titleKu": "ماسییە ئاڵتوونییەکان",
+    "artist": "Henri Matisse",
+    "artistKu": "ماتیس",
+    "year": 1912,
+    "src": "./paintings/41.png?v=5",
+    "palette": [
+      "#363327",
+      "#f53a04",
+      "#34a834",
+      "#5eac70",
+      "#c79284",
+      "#cdc651"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 42,
+    "title": "The Blue Rider",
+    "titleKu": "سوارە شینەکە",
+    "artist": "Kandinsky",
+    "artistKu": "کاندینسکی",
+    "year": 1903,
+    "src": "./paintings/42.png?v=5",
+    "palette": [
+      "#2b2828",
+      "#684119",
+      "#515e14",
+      "#7b801e",
+      "#799787"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 43,
+    "title": "Blue Horse I",
+    "titleKu": "ئەسپە شینەکە",
+    "artist": "Franz Marc",
+    "artistKu": "فرانز مارک",
+    "year": 1911,
+    "src": "./paintings/43.png?v=5",
+    "palette": [
+      "#2b3666",
+      "#2d6939",
+      "#b55055",
+      "#4983b3",
+      "#c2c3bf",
+      "#d8c735"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 44,
+    "title": "Yellow Cow",
+    "titleKu": "مانگا زەردەکە",
+    "artist": "Franz Marc",
+    "artistKu": "فرانز مارک",
+    "year": 1911,
+    "src": "./paintings/44.png?v=5",
+    "palette": [
+      "#281f1a",
+      "#56570d",
+      "#9d5121",
+      "#c64506",
+      "#d9ac0d",
+      "#d7c78e"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 45,
+    "title": "Senecio",
+    "titleKu": "سێنێسیۆ",
+    "artist": "Paul Klee",
+    "artistKu": "پاوڵ کلی",
+    "year": 1922,
+    "src": "./paintings/45.png?v=5",
+    "palette": [
+      "#bf611e",
+      "#be7939",
+      "#c48380",
+      "#d8a83c",
+      "#e0c5a8"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 46,
+    "title": "Red Balloon",
+    "titleKu": "باڵۆنی سوور",
+    "artist": "Paul Klee",
+    "artistKu": "پاوڵ کلی",
+    "year": 1922,
+    "src": "./paintings/46.png?v=5",
+    "palette": [
+      "#3e2d27",
+      "#a93417",
+      "#546340",
+      "#92703a",
+      "#b6b178",
+      "#cab053"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 47,
+    "title": "Tiger in a Storm",
+    "titleKu": "پڵنگ لەناو گەردەلوولدا",
+    "artist": "Rousseau",
+    "artistKu": "ڕووسۆ",
+    "year": 1891,
+    "src": "./paintings/47.png?v=5",
+    "palette": [
+      "#3d3719",
+      "#a74f0d",
+      "#846d27",
+      "#be9728",
+      "#b2996e"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 48,
+    "title": "Basket of Apples",
+    "titleKu": "سەبەتەی سێوەکان",
+    "artist": "Cézanne",
+    "artistKu": "سێزان",
+    "year": 1893,
+    "src": "./paintings/48.png?v=5",
+    "palette": [
+      "#3d4238",
+      "#735b27",
+      "#af5b14",
+      "#c19e40",
+      "#bac9b2"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 49,
+    "title": "The Sower",
+    "titleKu": "تۆوچێنەرەکە",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1888,
+    "src": "./paintings/49.png?v=5",
+    "palette": [
+      "#252921",
+      "#5a6030",
+      "#646c7f",
+      "#aba14d",
+      "#c1c537"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 50,
+    "title": "Starry Night Rhône",
+    "titleKu": "ئەستێرەکانی سەر ڕۆن",
+    "artist": "Van Gogh",
+    "artistKu": "ڤان گۆگ",
+    "year": 1888,
+    "src": "./paintings/50.png?v=5",
+    "palette": [
+      "#212e2e",
+      "#324c5c",
+      "#4e5f3c",
+      "#4e7494",
+      "#959c4d"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 51,
+    "title": "Plum Park in Kameido",
+    "titleKu": "باخی هەڵوژەی کامێیدۆ",
+    "artist": "Hiroshige",
+    "artistKu": "هیرۆشیگێ",
+    "year": 1857,
+    "src": "./paintings/51.png?v=5",
+    "palette": [
+      "#292e31",
+      "#4c5e5f",
+      "#bd5e49",
+      "#baa38b",
+      "#e1d4bc"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 52,
+    "title": "Cliff Walk Pourville",
+    "titleKu": "پیاسەی کەناری پوورڤیل",
+    "artist": "Claude Monet",
+    "artistKu": "مۆنێ",
+    "year": 1882,
+    "src": "./paintings/52.png?v=5",
+    "palette": [
+      "#605c49",
+      "#739146",
+      "#ac9c6c",
+      "#95b4b0",
+      "#75b9e4"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 53,
+    "title": "The Fifer",
+    "titleKu": "فلووتژەنەکە",
+    "artist": "Édouard Manet",
+    "artistKu": "مانێت",
+    "year": 1866,
+    "src": "./paintings/53.png?v=5",
+    "palette": [
+      "#100b0e",
+      "#6d150a",
+      "#847f6b",
+      "#c1a54b",
+      "#e8d5b8"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 54,
+    "title": "The Tree of Life",
+    "titleKu": "درەختی ژیان",
+    "artist": "Gustav Klimt",
+    "artistKu": "کلیمت",
+    "year": 1909,
+    "src": "./paintings/54.png?v=5",
+    "palette": [
+      "#302b28",
+      "#a3884f",
+      "#ceb26d",
+      "#eac68f",
+      "#e0d6c1"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 55,
+    "title": "Flaming June",
+    "titleKu": "جونی گڕگرتوو",
+    "artist": "Leighton",
+    "artistKu": "لەیتۆن",
+    "year": 1895,
+    "src": "./paintings/55.png?v=5",
+    "palette": [
+      "#4e1909",
+      "#974d0e",
+      "#d85402",
+      "#f2861b",
+      "#e0b88d"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 56,
+    "title": "The Star",
+    "titleKu": "ئەستێرەکە",
+    "artist": "Edgar Degas",
+    "artistKu": "دێگاس",
+    "year": 1878,
+    "src": "./paintings/56.png?v=5",
+    "palette": [
+      "#2e2717",
+      "#4d4326",
+      "#736742",
+      "#a3805c",
+      "#d0b892"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 57,
+    "title": "The Blue Boy",
+    "titleKu": "کوڕە شینەکە",
+    "artist": "Gainsborough",
+    "artistKu": "گەینزبۆرۆ",
+    "year": 1770,
+    "src": "./paintings/57.png?v=5",
+    "palette": [
+      "#0e2335",
+      "#474938",
+      "#2e5b77",
+      "#937b4d",
+      "#92aebb"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 58,
+    "title": "Moonrise over Sea",
+    "titleKu": "مانگهەڵاتن لەسەر دەریا",
+    "artist": "Friedrich",
+    "artistKu": "فریدریش",
+    "year": 1822,
+    "src": "./paintings/58.png?v=5",
+    "palette": [
+      "#2a1e15",
+      "#4b494e",
+      "#726a82",
+      "#a69ba2",
+      "#ddc29f"
+    ],
+    "difficulty": 1
+  },
+  {
+    "id": 59,
+    "title": "Old Battersea Bridge",
+    "titleKu": "پردی کۆنی باتێرسی",
+    "artist": "Whistler",
+    "artistKu": "ویسلەر",
+    "year": 1872,
+    "src": "./paintings/59.png?v=5",
+    "palette": [
+      "#2e4946",
+      "#3c6d77",
+      "#8eb2a6",
+      "#aed2c9"
     ],
     "difficulty": 1
   }
@@ -743,5 +1270,6 @@
     FREE_PALETTE,
     STUDIO_PALETTE,
     BRUSH_STYLES,
+    BRUSH_SHAPES,
   };
 })();
